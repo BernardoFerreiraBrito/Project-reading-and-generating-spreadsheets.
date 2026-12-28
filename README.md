@@ -79,3 +79,4 @@ As cores, o tamanho dos textos e os estilos dos controles ficam em `scripts/visu
 Use apenas exemplos fictícios. O script `scripts/preparar_publicacao.py` prepara uma cópia para revisão local. Os arquivos PBIX contêm dados importados e ficam fora do pacote, assim como Excel, CSV, caches e caminhos de trabalho.
 
 Consulte [Como preparar a publicação](docs/PUBLICACAO.md) e [Como contribuir](CONTRIBUTING.md).
+Consulte [Como preparar a publicação](docs/PUBLICACAO.md) e [Como contribuir](CONTRIBUTING.md).

@@ -1,0 +1,150 @@
+table Vendas
+	lineageTag: 0aabbbe2-96e9-55c4-91ee-f9641aec5362
+
+	measure 'Faturamento Total' = SUM ( Vendas[Total] )
+		formatString: "R$"\ #,0.00;-"R$"\ #,0.00;"R$"\ #,0.00
+		lineageTag: 3f7348c7-7f7a-5840-9dcd-a9fac668a92c
+
+	measure 'Quantidade de vendas' = COALESCE ( DISTINCTCOUNTNOBLANK ( Vendas[ID venda] ), 0 )
+		formatString: #,0
+		lineageTag: b3bf603d-0466-5929-9215-2b1addd3a2ad
+
+	measure 'Ticket médio' = DIVIDE ( [Faturamento Total], [Quantidade de vendas] )
+		formatString: "R$"\ #,0.00;-"R$"\ #,0.00;"R$"\ #,0.00
+		lineageTag: 15fe1771-c501-5683-88b7-6940bcb65b04
+
+	measure 'Faturamento mensal' = CALCULATE ( [Faturamento Total], KEEPFILTERS ( NOT ISBLANK ( Vendas[Data da venda] ) ) )
+		formatString: "R$"\ #,0.00;-"R$"\ #,0.00;"R$"\ #,0.00
+		lineageTag: a497f851-e66f-51ab-99c0-fcc271571710
+
+	measure 'Sem data válida' = COALESCE ( COUNTROWS ( FILTER ( Vendas, ISBLANK ( Vendas[Data da venda] ) ) ), 0 )
+		formatString: 0
+		lineageTag: c7af970e-2b5b-5493-b8f8-cff17cf66e61
+
+	measure 'Sem valor total' = COALESCE ( COUNTROWS ( FILTER ( Vendas, ISBLANK ( Vendas[Total] ) ) ), 0 )
+		formatString: 0
+		lineageTag: c8dbd08a-bd0a-57c4-b76b-50d6f076ff3e
+
+	measure 'Fora do gráfico mensal' = COALESCE ( CALCULATE ( [Faturamento Total], KEEPFILTERS ( ISBLANK ( Vendas[Data da venda] ) ) ), 0 )
+		formatString: "R$"\ #,0.00;-"R$"\ #,0.00;"R$"\ #,0.00
+		lineageTag: 9a0e02be-923b-5af1-85a0-54bd801837b3
+
+	measure 'Linhas a revisar' = COALESCE ( COUNTROWS ( FILTER ( Vendas, Vendas[Revisar] <> "OK" ) ), 0 )
+		formatString: 0
+		lineageTag: bca1cac9-e96f-5092-9a68-9f003333ae86
+
+	measure 'Aviso de campos' = VAR Faltam = MAX ( Vendas[Ausentes] ) RETURN IF ( ISEMPTY ( Vendas ), "Nenhuma linha na seleção", IF ( LEN ( Faltam ) > 0, "Faltam colunas na planilha • " & Faltam, "Selecione uma barra ou uma fatia para explorar os dados. Clique de novo para limpar." ) )
+		lineageTag: 54f97c8f-4898-562d-987f-0f876ae67793
+
+	measure 'Guia de revisão' = IF ( ISEMPTY ( Vendas ), "Nenhuma venda na seleção", "Linhas a revisar   •   " & FORMAT ( [Linhas a revisar], "0" ) & " de " & FORMAT ( COUNTROWS ( Vendas ), "0" ) )
+		lineageTag: 89f28626-0347-5552-8adb-3069ce63517a
+
+	column 'ID venda'
+		dataType: string
+		lineageTag: 80d53ec5-cea0-50d0-a929-5e46fdcf8d80
+		summarizeBy: none
+		sourceColumn: ID venda
+
+	column 'Data da venda'
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		lineageTag: 0e311251-c1e5-5b17-80e7-630e92e3e207
+		summarizeBy: none
+		sourceColumn: Data da venda
+
+	column Produto
+		dataType: string
+		lineageTag: 9960ca48-3897-57ac-b10f-5361e103dbd8
+		summarizeBy: none
+		sourceColumn: Produto
+
+	column Vendedor
+		dataType: string
+		lineageTag: 8fc451f9-ceab-5f50-9b52-2e337a98bf74
+		summarizeBy: none
+		sourceColumn: Vendedor
+
+	column UF
+		dataType: string
+		lineageTag: 98391bc0-51c5-5f24-8bed-ac0233bb48a9
+		summarizeBy: none
+		sourceColumn: UF
+
+	column Quantidade
+		dataType: int64
+		formatString: 0
+		lineageTag: 966c385b-8692-572f-8dc6-6dedd5afa13f
+		summarizeBy: none
+		sourceColumn: Quantidade
+
+	column Total
+		dataType: decimal
+		formatString: "R$"\ #,0.00;-"R$"\ #,0.00;"R$"\ #,0.00
+		lineageTag: c728e087-6b7e-54d0-9669-a7bdacc93404
+		summarizeBy: none
+		sourceColumn: Total
+
+	column Mês
+		dataType: string
+		lineageTag: 657c40df-0f55-5c61-a53d-3961e253d82a
+		summarizeBy: none
+		sourceColumn: Mês
+		sortByColumn: Ordem
+
+	column Ordem
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 19c3e348-9bc4-582b-b28c-179f8a707b41
+		summarizeBy: none
+		sourceColumn: Ordem
+
+	column Ausentes
+		dataType: string
+		isHidden
+		lineageTag: 087a42bf-bd86-5b47-976e-572ba204d413
+		summarizeBy: none
+		sourceColumn: Ausentes
+
+	column Revisar
+		dataType: string
+		lineageTag: f0225555-524f-59ff-a8fb-911f9b1bc8a4
+		summarizeBy: none
+		sourceColumn: Revisar
+
+	partition Vendas = m
+		mode: import
+		source =
+				let
+				    Fonte = #"Dados - origem",
+				    // Junta partes de um nome separadas por vários espaços ou tabulações.
+				    Limpar = (x as any) as nullable text =>
+				        let
+				            Texto = if x = null then "" else Text.Replace(Text.From(x), Character.FromNumber(160), " "),
+				            Partes = List.Select(Text.SplitAny(Texto, " #(tab)#(lf)#(cr)"), each _ <> "")
+				        in if List.IsEmpty(Partes) then null else Text.Combine(Partes, " "),
+				    Categoria = (x as any) as text => Limpar(x) ?? "Sem informação",
+				    Tipos = Table.TransformColumns(Fonte, {
+				        {"ID venda", Limpar, type nullable text},
+				        {"Data da venda", each try Date.From(_, "pt-BR") otherwise null, type nullable date},
+				        {"Produto", Categoria, type text},
+				        {"Vendedor", Categoria, type text},
+				        {"UF", Categoria, type text},
+				        {"Quantidade", each try Number.From(_, "pt-BR") otherwise null, type nullable number},
+				        {"Total", each try Currency.From(_, "pt-BR") otherwise null, Currency.Type}
+				    }),
+				    // Usamos uma chave numérica para ordenar os meses mesmo ao mudar de ano.
+				    Mes = Table.AddColumn(Tipos, "Mês", each if [Data da venda] = null then "Sem data" else Date.ToText([Data da venda], "MMM/yy", "pt-BR"), type text),
+				    Ordem = Table.AddColumn(Mes, "Ordem", each if [Data da venda] = null then 0 else Date.Year([Data da venda]) * 100 + Date.Month([Data da venda]), Int64.Type),
+				    Situacao = Table.AddColumn(Ordem, "Revisar", each
+				        let Pontos = List.RemoveNulls({
+				            if [ID venda] = null then "ID" else null,
+				            if [Data da venda] = null then "Data" else null,
+				            if [Quantidade] = null then "Quantidade" else null,
+				            if [Total] = null then "Total" else null
+				        }) in if List.IsEmpty(Pontos) then "OK" else Text.Combine(Pontos, " e "), type text)
+				in
+				    Situacao
+
+	annotation PBI_ResultType = Table
+

@@ -1,0 +1,36 @@
+expression 'Dados - origem' =
+		let
+		    Livro = Excel.Workbook(File.Contents("__PLANILHA__"), null, true),
+		    Aba = Livro{[Item="Dados limpos", Kind="Sheet"]}[Data],
+		    Entrada = Table.PromoteHeaders(Aba, [PromoteAllScalars=true]),
+		    // Escolhe somente nomes conhecidos, sem depender de maiúsculas ou sublinhados.
+		    Normalizar = (s as text) => Text.Lower(Text.Trim(Text.Replace(s, "_", " ")), "pt-BR"),
+		    Nomes = Table.ColumnNames(Entrada),
+		    Chaves = List.Transform(Nomes, Normalizar),
+		    Alvos = {"ID pessoa", "Nome", "CPF", "Data de cadastro", "Cidade", "Estado", "Email", "CPF_valido", "CPF_repetido"},
+		    Opcoes = {
+		        {"ID pessoa", "ID", "Código", "Codigo", "ID cliente"},
+		        {"Nome", "Nome completo", "Cliente", "Nome do cliente"},
+		        {"CPF", "Documento", "CPF cliente", "CPF do cliente"},
+		        {"Data de cadastro", "Data cadastro", "Cadastro", "Data"},
+		        {"Cidade", "Município", "Municipio"},
+		        {"Estado", "UF", "Sigla UF"},
+		        {"Email", "E-mail", "Correio eletrônico"},
+		        {"CPF_valido", "CPF válido", "Documento_valido", "CPF cliente_valido", "CPF do cliente_valido"},
+		        {"CPF_repetido", "CPF repetido", "Documento_repetido", "CPF cliente_repetido", "CPF do cliente_repetido"}
+		    },
+		    Achar = (lista as list) => List.First(List.RemoveNulls(List.Transform(lista, (c) =>
+		        let i = List.PositionOf(Chaves, Normalizar(c)) in if i < 0 then null else Nomes{i})), null),
+		    Escolhas = List.Transform(Opcoes, Achar),
+		    Pares = List.Zip({Escolhas, Alvos}),
+		    Faltantes = List.Transform(List.Select(Pares, each _{0} = null), each _{1}),
+		    Renomes = List.Select(Pares, each _{0} <> null and _{0} <> _{1}),
+		    Selecionada = Table.SelectColumns(Entrada, List.RemoveNulls(Escolhas)),
+		    Dados = Table.SelectColumns(Table.RenameColumns(Selecionada, Renomes), Alvos, MissingField.UseNull),
+		    ComAviso = Table.AddColumn(Dados, "Ausentes", each Text.Combine(Faltantes, ", "), type text),
+		    Numerada = Table.AddIndexColumn(ComAviso, "Linha", 2, 1, Int64.Type)
+		in
+		    Numerada
+	lineageTag: bb62a87a-fdb4-567e-8f3a-6ae04d54598b
+
+	annotation PBI_ResultType = Table

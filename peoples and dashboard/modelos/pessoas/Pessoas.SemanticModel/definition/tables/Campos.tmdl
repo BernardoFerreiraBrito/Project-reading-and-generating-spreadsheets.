@@ -1,0 +1,13 @@
+table Campos
+	lineageTag: 1076737e-e974-5e60-ac81-2f90fd5eb2ba
+
+	column Campo
+		dataType: string
+		lineageTag: 3a41fae2-39e2-5977-9a7d-c0fd0cc92927
+		summarizeBy: none
+		sourceColumn: Campo
+
+	partition Campos = m
+		mode: import
+		source =
+				#table(type table [Campo=text], {{"Nome"}, {"CPF"}, {"Cidade"}, {"Estado"}, {"E-mail"}})

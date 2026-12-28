@@ -1,0 +1,138 @@
+table Dados
+	lineageTag: 524a3263-da6f-5027-a24d-04e7d2bf6cbe
+
+	measure 'Total de linhas' = COUNTROWS ( Dados )
+		formatString: #,0
+		lineageTag: b933375d-daf7-54fd-a2c3-fc1937c8bd20
+
+	measure 'Linhas a revisar' = COALESCE ( COUNTROWS ( FILTER ( Dados, Dados[Situação] = "Revisar" ) ), 0 )
+		formatString: #,0
+		lineageTag: e6c7d500-8940-5b04-afd1-fe3205c4c900
+
+	measure 'Guia de revisão' = IF ( ISEMPTY ( Dados ), "Sem linhas na seleção", "Linhas a revisar   •   " & FORMAT ( [Linhas a revisar], "0" ) & " de " & FORMAT ( [Total de linhas], "0" ) )
+		lineageTag: a90d8d60-73d5-5749-a218-f29d6b60efda
+
+	measure 'Aviso de campos' = VAR Faltam = MAX ( Dados[Ausentes] ) RETURN IF ( ISEMPTY ( Dados ), "Nenhuma linha na seleção", IF ( LEN ( Faltam ) > 0, "Faltam colunas na planilha • " & Faltam, "Selecione uma fatia ou uma categoria para explorar os dados. Clique de novo para limpar." ) )
+		lineageTag: 3038deb5-5af0-58af-9bb2-a97d6e383e1f
+
+	measure 'Soma dos valores' = SUM ( Dados[Valor] )
+		formatString: #,0.00;-#,0.00;0.00
+		lineageTag: 4065e398-73ed-5d84-b9ea-e4bbe19b8798
+
+	measure 'Valor mensal' = CALCULATE ( [Soma dos valores], KEEPFILTERS ( NOT ISBLANK ( Dados[Data] ) ) )
+		formatString: #,0.00;-#,0.00;0.00
+		lineageTag: 36498a23-0db8-5630-ade3-cfef31732197
+
+	measure 'Linhas completas' = DIVIDE ( [Total de linhas] - [Linhas a revisar], [Total de linhas] )
+		formatString: 0.0%
+		lineageTag: 80d13b50-057b-508f-ab56-5dbbf296b842
+
+	measure 'Sem data válida' = COALESCE ( COUNTROWS ( FILTER ( Dados, ISBLANK ( Dados[Data] ) ) ), 0 )
+		formatString: #,0
+		lineageTag: 1c657d0a-8df5-5b60-888e-1dce232ec607
+
+	measure 'Sem valor' = COALESCE ( COUNTROWS ( FILTER ( Dados, ISBLANK ( Dados[Valor] ) ) ), 0 )
+		formatString: #,0
+		lineageTag: d47aeacb-5254-5dba-b71b-b099fefd75f5
+
+	measure 'Sem categoria' = COALESCE ( SUM ( Dados[Sem grupo] ), 0 )
+		formatString: #,0
+		lineageTag: 66b203b0-ffc6-5441-949a-acb88203e2e3
+
+	column 'Linha'
+		dataType: int64
+		formatString: 0
+		lineageTag: 0a824937-878e-52c0-9549-6668f7573303
+		summarizeBy: none
+		sourceColumn: Linha
+
+	column 'Ausentes'
+		dataType: string
+		isHidden
+		lineageTag: 0797ec77-122d-58e0-8cc3-90c0b989f124
+		summarizeBy: none
+		sourceColumn: Ausentes
+
+	column 'Situação'
+		dataType: string
+		lineageTag: d70b3219-f599-5883-9b07-fdec3734f9b5
+		summarizeBy: none
+		sourceColumn: Situação
+
+	column 'Pendências'
+		dataType: string
+		lineageTag: a8a38972-2171-591d-aaa7-6826ef74d4e7
+		summarizeBy: none
+		sourceColumn: Pendências
+
+	column 'Categoria'
+		dataType: string
+		lineageTag: bb1a2796-b557-5e73-9b05-1eb143f16974
+		summarizeBy: none
+		sourceColumn: Categoria
+
+	column 'Mês'
+		dataType: string
+		lineageTag: 9c589d46-2a16-5365-b197-037c93ed7732
+		summarizeBy: none
+		sourceColumn: Mês
+		sortByColumn: Ordem
+
+	column 'Ordem'
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: d3a790cd-4b03-58bb-8327-39b4d9e72e19
+		summarizeBy: none
+		sourceColumn: Ordem
+
+	column 'Sem grupo'
+		dataType: int64
+		formatString: 0
+		isHidden
+		lineageTag: 48ab1ad8-8f86-55cd-8e0a-4ad539950be7
+		summarizeBy: none
+		sourceColumn: Sem grupo
+
+	column 'Data'
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		lineageTag: 0db3fcfb-587f-5e1a-939f-2bda0a1ab1bd
+		summarizeBy: none
+		sourceColumn: Data
+
+	column 'Valor'
+		dataType: double
+		formatString: #,0.00;-#,0.00;0.00
+		lineageTag: 9cdfc0cf-9e32-5eff-8d92-151a5d73ea11
+		summarizeBy: none
+		sourceColumn: Valor
+
+	partition Dados = m
+		mode: import
+		source =
+				let
+				    Fonte = #"Dados - origem",
+				    Texto = (x as any) as nullable text =>
+				        let
+				            s = if x = null then "" else Text.Replace(Text.From(x), Character.FromNumber(160), " "),
+				            palavras = List.Select(Text.SplitAny(s, " #(tab)#(lf)#(cr)"), each _ <> "")
+				        in if List.IsEmpty(palavras) then null else Text.Combine(palavras, " "),
+				    DataBR = (x as any) as nullable date => try Date.From(x, "pt-BR") otherwise null,
+				    // Texto vazio, data impossível ou valor incompreensível não viram zero.
+				    Tipos = Table.TransformColumns(Fonte, {
+				        {"Categoria", Texto, type nullable text}, {"Data", DataBR, type nullable date},
+				        {"Valor", each try (if _ is text then Number.FromText(Text.Trim(Text.Replace(_, "R$", "")), "pt-BR") else Number.From(_)) otherwise null, type nullable number}
+				    }),
+				    Mes = Table.AddColumn(Tipos, "Mês", each if [Data] = null then "Sem data" else Date.ToText([Data], "MMM/yy", "pt-BR"), type text),
+				    Ordem = Table.AddColumn(Mes, "Ordem", each if [Data] = null then 0 else Date.Year([Data]) * 100 + Date.Month([Data]), Int64.Type),
+				    Conferir = Table.AddColumn(Ordem, "Pendências", each
+				        let erros = List.RemoveNulls({if [Data]=null then "Data" else null, if [Valor]=null then "Valor" else null, if [Categoria]=null then "Categoria" else null})
+				        in if List.IsEmpty(erros) then "OK" else Text.Combine(erros,", "), type text),
+				    Vazia = Table.AddColumn(Conferir,"Sem grupo",each if [Categoria]=null then 1 else 0, Int64.Type),
+				    Grupos = Table.TransformColumns(Vazia, {{"Categoria", each _ ?? "Sem categoria", type text}}),
+				    Resultado = Table.AddColumn(Grupos, "Situação", each if [Pendências]="OK" then "Completa" else "Revisar", type text)
+				in
+				    Resultado
+
+	annotation PBI_ResultType = Table

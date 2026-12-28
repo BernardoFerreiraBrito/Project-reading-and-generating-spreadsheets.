@@ -1,0 +1,30 @@
+expression 'Dados - origem' =
+		let
+		    Livro = Excel.Workbook(File.Contents("__PLANILHA__"), null, true),
+		    Aba = Livro{[Item="Dados limpos", Kind="Sheet"]}[Data],
+		    Entrada = Table.PromoteHeaders(Aba, [PromoteAllScalars=true]),
+		    // Escolhe somente nomes conhecidos, sem depender de maiúsculas ou sublinhados.
+		    Normalizar = (s as text) => Text.Lower(Text.Trim(Text.Replace(s, "_", " ")), "pt-BR"),
+		    Nomes = Table.ColumnNames(Entrada),
+		    Chaves = List.Transform(Nomes, Normalizar),
+		    Alvos = {"Categoria", "Data", "Valor"},
+		    Opcoes = {
+		        {"Categoria", "Grupo", "Produto", "Classe", "Tipo", "Departamento", "Segmento", "Item"},
+		        {"Data", "Data do lançamento", "Data da venda", "Data do pedido", "Data de cadastro", "Data lançamento", "Date"},
+		        {"Valor", "Total", "Valor total", "Receita", "Montante", "Preço", "Faturamento", "Valor unitário"}
+		    },
+		    Achar = (lista as list) => List.First(List.RemoveNulls(List.Transform(lista, (c) =>
+		        let i = List.PositionOf(Chaves, Normalizar(c)) in if i < 0 then null else Nomes{i})), null),
+		    Escolhas = List.Transform(Opcoes, Achar),
+		    Pares = List.Zip({Escolhas, Alvos}),
+		    Faltantes = List.Transform(List.Select(Pares, each _{0} = null), each _{1}),
+		    Renomes = List.Select(Pares, each _{0} <> null and _{0} <> _{1}),
+		    Selecionada = Table.SelectColumns(Entrada, List.RemoveNulls(Escolhas)),
+		    Dados = Table.SelectColumns(Table.RenameColumns(Selecionada, Renomes), Alvos, MissingField.UseNull),
+		    ComAviso = Table.AddColumn(Dados, "Ausentes", each Text.Combine(Faltantes, ", "), type text),
+		    Numerada = Table.AddIndexColumn(ComAviso, "Linha", 2, 1, Int64.Type)
+		in
+		    Numerada
+	lineageTag: f0da510a-7a73-575c-8e7b-1611c718dd18
+
+	annotation PBI_ResultType = Table

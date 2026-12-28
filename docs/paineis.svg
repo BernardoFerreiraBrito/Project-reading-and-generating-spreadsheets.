@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 304" width="1200" height="304" role="img" aria-labelledby="tit desc">
+<title id="tit">Resultados das três bases fictícias</title>
+<desc id="desc">Sete vendas somaram R$ 6.058,60. Quatro de seis cadastros têm CPF válido. Há 25 registros completos entre os 30 lançamentos genéricos.</desc>
+<rect width="1200" height="304" fill="#090d1b" rx="18"/>
+<g font-family="Segoe UI, Arial, sans-serif" fill="#f5f8ff">
+<g fill="#151c34" stroke="#2a3551">
+<rect x="18" y="18" width="378" height="268" rx="13"/>
+<rect x="411" y="18" width="378" height="268" rx="13"/>
+<rect x="804" y="18" width="378" height="268" rx="13"/>
+</g>
+<g font-size="16" letter-spacing="2" font-weight="bold">
+<text x="44" y="57" fill="#28e3eb">01   VENDAS</text>
+<text x="437" y="57" fill="#b497ff">02   PESSOAS</text>
+<text x="830" y="57" fill="#43e3b3">03   GENÉRICO</text>
+</g>
+<g font-size="36" font-weight="bold">
+<text x="44" y="106">R$ 6.058,60</text><text x="437" y="106">6 cadastros</text><text x="830" y="106">83,3%</text>
+</g>
+<g fill="#bcc9e4" font-size="17">
+<text x="44" y="134">7 vendas  ·  Ticket médio de R$ 865,51</text>
+<text x="437" y="134">Validação dos documentos</text>
+<text x="830" y="134">25 de 30 linhas completas</text>
+</g>
+<path d="M44 230H365 M44 201H365 M44 172H365" stroke="#374460" stroke-dasharray="3 5"/>
+<path d="M64 161L202 213L345 205V230H64Z" fill="#28e3eb" opacity=".16"/>
+<path d="M64 161L202 213L345 205" fill="none" stroke="#28e3eb" stroke-width="3"/>
+<g fill="#28e3eb"><circle cx="64" cy="161" r="5"/><circle cx="202" cy="213" r="5"/><circle cx="345" cy="205" r="5"/></g>
+<g font-size="15" fill="#bcc9e4" text-anchor="middle"><text x="64" y="257">jan/25</text><text x="202" y="257">fev/25</text><text x="345" y="257">mar/25</text></g>
+<g fill="none" stroke-width="15"><circle cx="492" cy="210" r="44" stroke="#ffb260"/><circle cx="492" cy="210" r="44" stroke="#b497ff" stroke-dasharray="184.3 276.5" transform="rotate(-90 492 210)"/></g>
+<circle cx="582" cy="192" r="6" fill="#b497ff"/><circle cx="582" cy="228" r="6" fill="#ffb260"/>
+<g font-size="18"><text x="600" y="198">4 válidos</text><text x="600" y="234">2 inválidos</text></g>
+<rect x="830" y="176" width="324" height="22" rx="5" fill="#ffb260"/>
+<rect x="830" y="176" width="270" height="22" rx="5" fill="#43e3b3"/>
+<g font-size="17"><text x="830" y="238" fill="#43e3b3">25 completas</text><text x="1154" y="238" text-anchor="end" fill="#ffb260">5 a revisar</text></g>
+</g></svg>

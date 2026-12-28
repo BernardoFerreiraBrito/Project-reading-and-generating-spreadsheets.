@@ -1,5 +1,0 @@
-pandas>=2.2
-openpyxl>=3.1
-customtkinter>=5.2
-# Para editar o cabeçalho e os fundos do painel de Vendas
-Pillow>=10

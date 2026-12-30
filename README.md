@@ -84,9 +84,3 @@ As cores, o tamanho dos textos e os estilos dos controles ficam em `scripts/visu
 | `dados/` | Entradas e saídas locais excluídas do Git |
 | `local/` | Cópias geradas com os caminhos do computador e pacotes locais |
 | `relatorios_power_bi/` | Arquivos PBIX usados pelo aplicativo, excluídos do Git |
-
-## Compartilhar o projeto
-
-Use apenas exemplos fictícios. O script `scripts/preparar_publicacao.py` prepara uma cópia para revisão local. Os arquivos PBIX contêm dados importados e ficam fora do pacote, assim como Excel, CSV, caches e caminhos de trabalho.
-
-Consulte [Como preparar a publicação](docs/PUBLICACAO.md) e [Como contribuir](CONTRIBUTING.md).

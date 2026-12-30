@@ -1,18 +1,31 @@
+# Fase 3 • Perfis reutilizáveis e processamento de uma pasta
+# scripts/rotinas.py cuida da prévia do lote. scripts/motor.py aplica a limpeza.
+# scripts/painel_local.py exibe o painel. scripts/indicadores.py faz as contas.
+# Este arquivo controla as cinco etapas. Veja também a pasta scripts.
+# visual.py cuida de cores e fontes. acessibilidade.py cuida do teclado e da ajuda.
+# soltar_arquivos.py recebe os arquivos arrastados para a janela no Windows.
 """Janela local para selecionar, limpar, organizar e exportar planilhas."""
 
 from __future__ import annotations
 
-import csv
 import os
+import sys
 from pathlib import Path
-from tempfile import TemporaryDirectory
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+
+# Quando o usuário abre pelo Windows, pode não existir um console para os avisos.
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
 import customtkinter as ctk
 import pandas as pd
 
 from scripts import visual as ui
+from scripts import teclado, motor
+from scripts.motor import sugerir_tipo, validar_cpf, formatar_cpf, converter_datas, converter_valor
+from scripts import series_sgs as sgs
+from scripts.acessibilidade import Apoio, DICAS
 from scripts.montar_paineis import gerar_relatorio
 
 
@@ -54,90 +67,12 @@ def verificar_destino(destino: Path, tipo: str, originais: list[str]) -> str | N
     return None
 
 
-def sugerir_tipo(nome_coluna: str) -> str:
-    """Sugere um tipo com base em palavras comuns no cabeçalho."""
-    nome = nome_coluna.casefold().replace("_", " ")
-    if "cpf" in nome or "documento" in nome:
-        return "CPF"
-    if any(palavra in nome for palavra in ("data", "date", "nascimento")):
-        return "Data"
-    if any(palavra in nome for palavra in ("valor", "total", "preço", "preco", "faturamento", "receita")):
-        return "Valor"
-    if "produto" in nome or "item" in nome:
-        return "Produto"
-    if "vendedor" in nome or "seller" in nome:
-        return "Vendedor"
-    if "cidade" in nome or "município" in nome or "municipio" in nome:
-        return "Cidade"
-    if "estado" in nome or nome.strip() in {"uf", "sigla uf"}:
-        return "Estado"
-    if "nome" in nome or "name" in nome:
-        return "Nome"
-    if "quantidade" in nome or nome.strip() in {"qtd", "quant"}:
-        return "Número"
-    return "Texto"
-
-
-def validar_cpf(valor: object) -> bool:
-    """Confere os dígitos verificadores sem transformar CPF em número."""
-    digitos = "".join(caractere for caractere in str(valor) if caractere.isdigit())
-    if len(digitos) != 11 or len(set(digitos)) == 1:
-        return False
-
-    def calcular(base: str, pesos: range) -> str:
-        soma = sum(int(digito) * peso for digito, peso in zip(base, pesos))
-        resto = soma % 11
-        return str(0 if resto < 2 else 11 - resto)
-
-    primeiro = calcular(digitos[:9], range(10, 1, -1))
-    segundo = calcular(digitos[:9] + primeiro, range(11, 1, -1))
-    return digitos[-2:] == primeiro + segundo
-
-
-def formatar_cpf(valor: object) -> str:
-    """Mantém o CPF como texto e aplica a pontuação quando há 11 dígitos."""
-    digitos = "".join(caractere for caractere in str(valor) if caractere.isdigit())
-    if len(digitos) == 11:
-        return f"{digitos[:3]}.{digitos[3:6]}.{digitos[6:9]}-{digitos[9:]}"
-    return digitos
-
-
-def converter_datas(coluna: pd.Series) -> pd.Series:
-    """Lê datas brasileiras e datas ISO sem trocar o dia pelo mês."""
-    texto = coluna.astype("string").str.strip()
-    # Exemplo: em 2025-01-12 o mês é janeiro, mesmo no Windows em português.
-    iso = texto.str.match(r"^\d{4}-\d{2}-\d{2}(?:$|[ T])", na=False)
-    locais = pd.to_datetime(
-        texto.mask(iso | texto.eq("")), errors="coerce", dayfirst=True, format="mixed"
-    )
-    if iso.any():
-        locais.loc[iso] = pd.to_datetime(texto.loc[iso], errors="coerce", format="ISO8601")
-    return locais
-
-
-def converter_valor(valor: object) -> float | None:
-    """Converte valores brasileiros como 'R$ 1.234,56' em número decimal."""
-    texto = str(valor).strip().replace("R$", "").replace(" ", "")
-    if not texto:
-        return None
-    negativo_parenteses = texto.startswith("(") and texto.endswith(")")
-    texto = texto.strip("()")
-    # Se houver vírgula, ela representa os centavos no formato brasileiro.
-    if "," in texto:
-        texto = texto.replace(".", "").replace(",", ".")
-    try:
-        numero = float(texto)
-    except ValueError:
-        return None
-    return -numero if negativo_parenteses else numero
-
-
-class AplicativoPlanilhas(ctk.CTk):
+class AplicativoPlanilhas(Apoio, ctk.CTk):
     """Interface inicial para escolher arquivos, abas e colunas."""
 
     def __init__(self) -> None:
         super().__init__()
-        ctk.set_appearance_mode("dark")
+        ui.escolher()
         self.title(ui.NOME)
         escala = self._get_window_scaling()
         largura = min(1320, int((self.winfo_screenwidth() - 36) / escala))
@@ -163,28 +98,39 @@ class AplicativoPlanilhas(ctk.CTk):
         self.rotulo_tipo_relatorio = tk.StringVar(value="Genérico")
         self.mensagem = tk.StringVar(value="Seus arquivos ficam neste computador. A limpeza é feita em uma cópia.")
         self.texto_previa = "Até 100 linhas"
+        self.colunas_visiveis = []
+        self.preparar_acesso()
         self._montar_interface()
+        teclado.preparar(self)
+        # A área de soltar arquivos só existe quando a tela terminou de ser montada.
+        self.after_idle(self._ativar_arrastar)
 
     def _montar_interface(self) -> None:
         """Os cinco passos permanecem na mesma ordem em qualquer tamanho de janela."""
         self.configure(fg_color=ui.FUNDO)
-        self.after(300, lambda: self.iconbitmap(str(ui.RECURSOS / "aplicativo.ico")))
+        if sys.platform == "win32":
+            self.after(300, lambda: self.iconbitmap(str(ui.RECURSOS / "aplicativo.ico")))
         topo = ctk.CTkFrame(self, fg_color="transparent")
         topo.pack(fill="x", padx=24, pady=(17, 16))
         ui.icone(topo, "marca", ui.FUNDO).pack(side="left")
-        ui.texto(topo, ui.NOME, 23, negrito=True).pack(side="left", padx=12)
+        ui.texto(topo, ui.NOME, 21, negrito=True).pack(side="left", padx=12)
+        self.botao_ajuda = ui.botao(topo, text="Acessibilidade   F1",
+                                   command=self.preferencias, width=ui.tamanho_px(156), height=36)
+        self.botao_ajuda.pack(side="right")
+        self.botao_perfis = ui.botao(topo, text="Perfis e lotes   F4", width=ui.tamanho_px(148),
+                                     height=36, command=self.abrir_rotinas)
+        self.botao_perfis.pack(side="right", padx=(0, 10))
         ui.texto(topo, "   ●   Modo local   ", 12, ui.VERDE, True,
-                 fg_color="#103332", corner_radius=14).pack(side="right", ipady=5)
-        ui.texto(topo, "Excel   /   CSV   /   Power BI", 13, ui.SUAVE).pack(side="right", padx=18)
+                 fg_color=ui.SUCESSO, corner_radius=14).pack(side="right", ipady=5, padx=12)
 
         barra = ctk.CTkFrame(self, fg_color="transparent")
-        barra.pack(fill="x", padx=19, pady=(0, 17))
+        barra.pack(fill="x", padx=19, pady=(0, 10))
         acoes = [
             ("Selecionar", self.selecionar_arquivos),
             ("Conferir", self.conferir),
             ("Limpar", self.limpar_dados),
             ("Exportar", self.abrir_organizacao_exportacao),
-            ("Relatório", self.abrir_relatorio),
+            ("Relatório", self.abrir_painel),
         ]
         self.passos = []
         for i, (nome, acao) in enumerate(acoes):
@@ -192,12 +138,15 @@ class AplicativoPlanilhas(ctk.CTk):
             botao = ctk.CTkButton(
                 barra, text=f"0{i + 1}    {nome}", command=acao, height=44, width=90,
                 font=ui.fonte(14, True), corner_radius=10, border_width=1,
-                text_color_disabled="#99A8C5", state="disabled" if i else "normal",
+                text_color_disabled=ui.SUAVE, state="disabled" if i else "normal",
             )
             botao.grid(row=0, column=i, sticky="ew", padx=5)
             self.passos.append(botao)
         (self.botao_selecionar, self.botao_conferir, self.botao_limpar,
          self.botao_exportar, self.botao_relatorio) = self.passos
+        self.dica_etapa = ui.texto(self, cor=ui.LILAS, negrito=True,
+                                   anchor="w", justify="left", wraplength=870)
+        self.dica_etapa.pack(fill="x", padx=26, pady=(0, 10))
         self._destacar_passo(1)
 
         rodape = ctk.CTkFrame(self, fg_color="transparent")
@@ -211,31 +160,35 @@ class AplicativoPlanilhas(ctk.CTk):
 
         area = ctk.CTkFrame(self, fg_color="transparent")
         area.pack(fill="both", expand=True, padx=24)
-        area.grid_columnconfigure(1, weight=1)
-        area.grid_rowconfigure(0, weight=1)
-        esquerda = ctk.CTkFrame(area, width=322, height=1, fg_color="transparent")
-        esquerda.grid(row=0, column=0, sticky="ns", padx=(0, 16))
+        # Reserve a largura da barra lateral e entregue todo o restante à tabela.
+        # Isso também funciona quando trocamos o tema de uma janela já aberta.
+        esquerda = ctk.CTkFrame(area, width=ui.tamanho_px(322), height=1, fg_color="transparent")
+        esquerda.pack(side="left", fill="y", padx=(0, 16))
         esquerda.grid_propagate(False)
         esquerda.grid_columnconfigure(0, weight=1)
         esquerda.grid_rowconfigure(1, weight=1)
-        self._montar_fonte(esquerda)
-        self._montar_ajustes(esquerda)
-
-        direita = ctk.CTkFrame(area, fg_color="transparent", width=1, height=1)
-        direita.grid(row=0, column=1, sticky="nsew")
+        direita = ctk.CTkFrame(area, fg_color="transparent", width=160, height=100)
+        direita.pack(side="left", fill="both", expand=True)
         direita.grid_propagate(False)
         direita.grid_columnconfigure(0, weight=1)
         direita.grid_rowconfigure(1, weight=1)
+        self._montar_fonte(esquerda)
+        self._montar_ajustes(esquerda)
         self._montar_indicadores(direita)
         self._montar_tabela(direita)
 
     def _destacar_passo(self, numero: int) -> None:
         """O ciano indica a próxima ação. O texto continua visível em todos os passos."""
+        self.passo_atual = numero
+        if self.modo_iniciante:
+            self.dica_etapa.configure(text=f"Passo {numero} de 5    ·    {DICAS[numero]}")
+        else:
+            self.dica_etapa.configure(text=f"Passo {numero} de 5    ·    F10 abre o menu de ações")
         for i, botao in enumerate(self.passos, start=1):
             if i == numero:
-                cores = (ui.CIANO, ui.CIANO, ui.TINTA, "#66F1F2")
+                cores = (ui.CIANO, ui.CIANO, ui.TINTA, ui.VERDE)
             elif i < numero:
-                cores = ("#102637", "#22505B", ui.VERDE, "#19384B")
+                cores = (ui.SUCESSO, ui.BORDA, ui.VERDE, ui.HOVER)
             else:
                 cores = (ui.PAINEL, ui.BORDA, ui.TEXTO, ui.CAMPO)
             botao.configure(fg_color=cores[0], border_color=cores[1],
@@ -246,7 +199,7 @@ class AplicativoPlanilhas(ctk.CTk):
         fonte.grid(row=0, column=0, sticky="ew", pady=(0, 13))
         fonte.grid_columnconfigure(0, weight=1)
         ui.texto(fonte, "Fonte de dados", 17, negrito=True).grid(
-            row=0, column=0, sticky="w", padx=17, pady=(13, 9))
+            row=0, column=0, columnspan=2, sticky="w", padx=17, pady=(13, 9))
         self.rotulo_arquivo.set("Nenhum arquivo selecionado")
         self.rotulo_aba.set("Nenhuma aba")
         self.menu_arquivos = ui.menu(fonte, variable=self.rotulo_arquivo, state="disabled",
@@ -257,16 +210,37 @@ class AplicativoPlanilhas(ctk.CTk):
             fonte, variable=self.rotulo_tipo_relatorio, values=TIPOS_DE_RELATORIO,
             state="disabled", command=self._alterar_relatorio,
         )
+        linhas = []
         for i, (nome, menu) in enumerate((
             ("Arquivo", self.menu_arquivos), ("Aba", self.menu_abas),
             ("Modelo de relatório", self.menu_tipo_relatorio),
         )):
-            ui.texto(fonte, nome, 12, ui.SUAVE, True).grid(
-                row=2*i+1, column=0, sticky="w", padx=17, pady=(0, 4))
-            menu.grid(row=2*i+2, column=0, sticky="ew", padx=16, pady=(0, 10 if i < 2 else 16))
+            rotulo = ui.texto(fonte, nome, 12, ui.SUAVE, True)
+            linhas.append((rotulo, menu, nome))
+        compacto = None
+
+        def ajustar_fonte(evento=None):
+            # Numa tela baixa, colocamos cada rótulo ao lado do seu menu.
+            # Assim a lista de colunas continua acessível mesmo com zoom.
+            nonlocal compacto
+            altura = evento.height if evento else pai.winfo_height()
+            reduzir = altura < 490 * self._get_window_scaling()
+            if reduzir == compacto:
+                return
+            compacto = reduzir
+            fonte.grid_columnconfigure(0, weight=0 if reduzir else 1)
+            fonte.grid_columnconfigure(1, weight=1 if reduzir else 0)
+            for i, (rotulo, menu, nome) in enumerate(linhas):
+                rotulo.configure(text="Modelo" if reduzir and i == 2 else nome)
+                rotulo.grid(row=2*i+1, column=0, sticky="w", padx=(15, 6), pady=(0, 8))
+                menu.grid(row=2*i+(1 if reduzir else 2), column=int(reduzir), sticky="ew",
+                          padx=(0 if reduzir else 15, 15), pady=(0, 8 if reduzir else 10))
+
+        ajustar_fonte()
+        pai.bind("<Configure>", ajustar_fonte, add="+")
         self.botao_juntar = ui.botao(fonte, text="Juntar arquivos compatíveis",
                                      command=self.juntar_arquivos_compativeis, height=31)
-        self.botao_juntar.grid(row=7, column=0, sticky="ew", padx=16, pady=(0, 12))
+        self.botao_juntar.grid(row=7, column=0, columnspan=2, sticky="ew", padx=16, pady=(0, 12))
         self.botao_juntar.grid_remove()
 
     def _montar_ajustes(self, pai) -> None:
@@ -276,7 +250,7 @@ class AplicativoPlanilhas(ctk.CTk):
         painel.grid_rowconfigure(1, weight=1)
         self.abas_ajustes = ctk.CTkSegmentedButton(
             painel, values=["Colunas", "Limpeza"], command=self._trocar_aba,
-            fg_color=ui.FUNDO, selected_color="#463872", selected_hover_color="#55448C",
+            fg_color=ui.FUNDO, selected_color=ui.ABA, selected_hover_color=ui.HOVER,
             unselected_color=ui.FUNDO, unselected_hover_color=ui.CAMPO, text_color=ui.TEXTO,
             font=ui.fonte(13, True), height=37, corner_radius=10, dynamic_resizing=False,
         )
@@ -284,7 +258,7 @@ class AplicativoPlanilhas(ctk.CTk):
         def lista():
             return ctk.CTkScrollableFrame(
                 painel, fg_color=ui.PAINEL, width=100, height=20, corner_radius=0,
-                scrollbar_button_color="#344566", scrollbar_button_hover_color="#556582",
+                scrollbar_button_color=ui.SUAVE, scrollbar_button_hover_color=ui.CIANO,
             )
         self.lista_colunas = lista()
         self.lista_opcoes_limpeza = lista()
@@ -320,7 +294,13 @@ class AplicativoPlanilhas(ctk.CTk):
                 row=0, column=0, sticky="sw", padx=(14, 0), pady=(3, 0))
             valor = ui.texto(bloco, "—", 23, cor, True)
             valor.grid(row=1, column=0, sticky="nw", padx=(14, 0), pady=(0, 8))
-            ui.icone(bloco, imagem).grid(row=0, column=1, rowspan=2, padx=(2, 13))
+            icone = ui.icone(bloco, imagem)
+            def ajustar(evento, desenho=icone):
+                if evento.width > ui.tamanho_px(154) * self._get_window_scaling():
+                    desenho.grid(row=0, column=1, rowspan=2, padx=(2, 13))
+                else:
+                    desenho.grid_remove()
+            bloco.bind("<Configure>", ajustar, add="+")
             self.contadores.append(valor)
 
     def _montar_tabela(self, pai) -> None:
@@ -334,8 +314,14 @@ class AplicativoPlanilhas(ctk.CTk):
         self.legenda = ui.texto(faixa, "Até 100 linhas", 12, ui.SUAVE)
         self.legenda.pack(side="left", padx=13)
         self.situacao = ui.texto(faixa, "   Aguardando arquivo   ", 12, ui.LILAS, True,
-                                 fg_color="#292446", corner_radius=8)
+                                 fg_color=ui.NOTA, corner_radius=8)
         self.situacao.pack(side="right", ipady=4)
+        def ajustar_legenda(evento):
+            if evento.width < ui.tamanho_px(470) * self._get_window_scaling():
+                self.legenda.pack_forget()
+            elif not self.legenda.winfo_manager():
+                self.legenda.pack(side="left", padx=13)
+        faixa.bind("<Configure>", ajustar_legenda, add="+")
         ctk.CTkFrame(painel, fg_color=ui.BORDA, height=1).grid(row=1, column=0, sticky="ew", padx=1)
         self.quadro_tabela = tk.Frame(painel, bg=ui.PAINEL)
         quadro = self.quadro_tabela
@@ -343,10 +329,10 @@ class AplicativoPlanilhas(ctk.CTk):
         quadro.grid_rowconfigure(0, weight=1)
         ui.configurar_tabela(self)
         self.tabela = ttk.Treeview(quadro, show="headings", style="Dados.Treeview", height=1)
-        self.tabela.tag_configure("par", background="#151F38")
+        self.tabela.tag_configure("par", background=ui.PAR)
         self.tabela.tag_configure("impar", background=ui.PAINEL)
-        self.tabela.tag_configure("pendencia", foreground="#FFCD97")
-        cores = dict(fg_color=ui.PAINEL, button_color="#364769", button_hover_color="#53688B")
+        self.tabela.tag_configure("pendencia", foreground=ui.ALERTA)
+        cores = dict(fg_color=ui.PAINEL, button_color=ui.SUAVE, button_hover_color=ui.CIANO)
         vertical = ctk.CTkScrollbar(quadro, orientation="vertical", command=self.tabela.yview, **cores)
         horizontal = ctk.CTkScrollbar(quadro, orientation="horizontal", command=self.tabela.xview, **cores)
         self.tabela.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
@@ -357,15 +343,29 @@ class AplicativoPlanilhas(ctk.CTk):
         self.inicio.grid(row=2, column=0, sticky="nsew", padx=12, pady=12)
         convite = ctk.CTkFrame(self.inicio, fg_color=ui.PAINEL)
         convite.place(relx=0.5, rely=0.48, anchor="center")
-        ui.icone(convite, "importar").pack()
+        desenho = ui.icone(convite, "importar")
+        desenho.pack()
         self.chamada = ui.texto(convite, "Comece com uma planilha", 21, negrito=True)
         self.chamada.pack(pady=(7, 6))
         self.dica = ui.texto(convite, "Clique aqui para escolher um ou mais arquivos XLSX ou CSV.",
-                              14, ui.SUAVE)
+                              14, ui.SUAVE, wraplength=450)
         self.dica.pack()
         for item in convite.winfo_children():
             item.configure(cursor="hand2")
             item.bind("<Button-1>", lambda e: self._acao_inicial())
+        self.exemplo = ui.botao(convite, text="Experimentar com dados fictícios",
+                                 command=self.experimentar, height=37, width=ui.tamanho_px(250))
+        self.exemplo.pack(pady=(17, 0))
+        def adaptar_convite(evento):
+            escala = self._get_window_scaling()
+            if evento.height < ui.tamanho_px(312) * escala:
+                desenho.pack_forget()
+            elif not desenho.winfo_manager():
+                desenho.pack(before=self.chamada)
+            largura = max(210, min(580, int(evento.width / escala) - 24))
+            self.dica.configure(wraplength=largura)
+            self.chamada.configure(wraplength=largura)
+        self.inicio.bind("<Configure>", adaptar_convite, add="+")
 
     def _acao_inicial(self):
         if self.dados is not None and self.colunas_escolhidas:
@@ -380,10 +380,11 @@ class AplicativoPlanilhas(ctk.CTk):
             "remover_duplicadas": "Remover linhas duplicadas",
             "tirar_espacos": "Remover espaços extras",
             "padronizar_nomes": "Padronizar nomes e categorias",
-            "tratar_cpf": "Formatar e validar CPFs e ver repetições",
+            "tratar_cpf": "Formatar, validar e comparar CPFs",
             "padronizar_datas": "Padronizar datas e marcar inválidas",
             "converter_valores": "Converter valores em números",
         }
+        self.rotulos_regras = rotulos
         for chave, rotulo in rotulos.items():
             marcado = tk.BooleanVar(value=True)
             self.opcoes_limpeza[chave] = marcado
@@ -395,9 +396,9 @@ class AplicativoPlanilhas(ctk.CTk):
         if self.caminho_exportado is not None:
             self.caminho_exportado = None
             self.dados_exportar = None
-            self.botao_relatorio.configure(state="disabled")
+            self.botao_relatorio.configure(state="normal")
             self._mostrar_previa(list(self.dados_limpos.columns))
-            self.mensagem.set(f"Modelo {tipo} selecionado. Exporte de novo para usar esse modelo.")
+            self.mensagem.set(f"Modelo {tipo} selecionado. Exporte de novo para usar o Power BI.")
 
     def _alterar_regras(self):
         if self.dados_limpos is not None:
@@ -408,6 +409,8 @@ class AplicativoPlanilhas(ctk.CTk):
     def _invalidar_limpeza(self):
         self.dados_limpos = self.dados_exportar = self.caminho_exportado = None
         self.linhas_problema = []
+        self.motivos = {}
+        self.excluidas = {}
         self.resumo_limpeza = {}
         self.botao_exportar.configure(state="disabled")
         self.botao_relatorio.configure(state="disabled")
@@ -416,32 +419,7 @@ class AplicativoPlanilhas(ctk.CTk):
         self.tipos_colunas[coluna] = tipo
         self._alterar_regras()
 
-    def _registrar_problema(
-        self, indice: object, coluna: str, problema: str, valor_original: object
-    ) -> None:
-        """Guarda o número aproximado da linha e o valor que precisa de atenção."""
-        origem = self.origens_linha.get(indice, {})
-        try:
-            linha_padrao = int(indice) + 2
-            linha_fonte = int(origem.get("linha", linha_padrao))
-        except (TypeError, ValueError):
-            linha_fonte = "desconhecida"
-        caminho = self._caminho_atual()
-        nome_arquivo = origem.get("arquivo") or (Path(caminho).name if caminho else "")
-        self.linhas_problema.append(
-            {
-                "arquivo": nome_arquivo,
-                "linha": linha_fonte,
-                "coluna": coluna,
-                "problema": problema,
-                "valor_original": "" if pd.isna(valor_original) else str(valor_original),
-            }
-        )
-
-    @staticmethod
-    def _valor_vazio(valor: object) -> bool:
-        """Considera em branco tanto célula vazia quanto texto só com espaços."""
-        return pd.isna(valor) or not str(valor).strip()
+    _valor_vazio = staticmethod(motor.valor_vazio)
 
     def limpar_dados(self) -> None:
         """Aplica somente as caixas marcadas e conserva os dados originais em memória."""
@@ -456,137 +434,26 @@ class AplicativoPlanilhas(ctk.CTk):
             messagebox.showinfo("Escolha colunas", "Marque pelo menos uma coluna antes de limpar.")
             return
 
-        limpos = self.dados.copy(deep=True)
-        # Uma nova limpeza precisa de outra exportação antes de abrir o painel.
-        self.dados_exportar = None
-        self.caminho_exportado = None
-        self.botao_relatorio.configure(state="disabled")
-        self.botao_exportar.configure(state="disabled")
-        self.linhas_problema = []
-        linhas_vazias_removidas = 0
-        duplicadas_removidas = 0
-
-        if self.opcoes_limpeza["tirar_espacos"].get():
-            for coluna in colunas_marcadas:
-                limpos[coluna] = limpos[coluna].map(
-                    lambda valor: valor.strip() if isinstance(valor, str) else valor
-                )
-
-        if self.opcoes_limpeza["remover_vazias"].get():
-            mascara_com_dados = limpos.apply(
-                lambda linha: any(not self._valor_vazio(valor) for valor in linha), axis=1
-            )
-            linhas_vazias_removidas = int((~mascara_com_dados).sum())
-            limpos = limpos.loc[mascara_com_dados].copy()
-
-        if self.opcoes_limpeza["remover_duplicadas"].get():
-            total_antes = len(limpos)
-            limpos = limpos.drop_duplicates().copy()
-            duplicadas_removidas = total_antes - len(limpos)
-
-        tipos_para_padronizar = {"Nome", "Produto", "Vendedor", "Cidade"}
-        if self.opcoes_limpeza["padronizar_nomes"].get():
-            for coluna in colunas_marcadas:
-                if self.tipos_colunas.get(coluna) in tipos_para_padronizar:
-                    limpos[coluna] = limpos[coluna].map(
-                        lambda valor: valor.strip().title() if isinstance(valor, str) else valor
-                    )
-                elif self.tipos_colunas.get(coluna) == "Estado":
-                    limpos[coluna] = limpos[coluna].map(
-                        lambda valor: valor.strip().upper() if isinstance(valor, str) else valor
-                    )
-
-        invalidos_cpf = 0
-        repetidos_cpf = 0
-        if self.opcoes_limpeza["tratar_cpf"].get():
-            for coluna in colunas_marcadas:
-                if self.tipos_colunas.get(coluna) != "CPF":
-                    continue
-                original = limpos[coluna].copy()
-                digitos = original.map(
-                    lambda valor: ""
-                    if self._valor_vazio(valor)
-                    else "".join(caractere for caractere in str(valor) if caractere.isdigit())
-                )
-                preenchidos = digitos.ne("")
-                validos = digitos.map(lambda cpf: validar_cpf(cpf) if cpf else pd.NA)
-                contagens = digitos[preenchidos].value_counts()
-                repetidos = digitos.map(
-                    lambda cpf: bool(contagens.get(cpf, 0) > 1) if cpf else pd.NA
-                )
-                limpos[coluna] = original.map(
-                    lambda valor: pd.NA if self._valor_vazio(valor) else formatar_cpf(valor)
-                )
-                limpos[f"{coluna}_valido"] = validos
-                limpos[f"{coluna}_repetido"] = repetidos
-                invalidos = validos.eq(False).fillna(False).astype(bool)
-                duplicados = repetidos.eq(True).fillna(False).astype(bool)
-                for indice in limpos.index[invalidos]:
-                    self._registrar_problema(
-                        indice, coluna, "CPF inválido", original.loc[indice]
-                    )
-                for indice in limpos.index[duplicados]:
-                    self._registrar_problema(
-                        indice, coluna, "CPF repetido", original.loc[indice]
-                    )
-                invalidos_cpf += int(invalidos.sum())
-                repetidos_cpf += int(duplicados.sum())
-
-        datas_invalidas = 0
-        if self.opcoes_limpeza["padronizar_datas"].get():
-            for coluna in colunas_marcadas:
-                if self.tipos_colunas.get(coluna) != "Data":
-                    continue
-                original = limpos[coluna].copy()
-                texto = original.astype("string").str.strip()
-                preenchidos = texto.notna() & texto.ne("")
-                datas = converter_datas(texto)
-                resultado = texto.astype(object)
-                validas = datas.notna()
-                resultado.loc[validas] = datas.loc[validas].dt.strftime("%d/%m/%Y")
-                limpos[coluna] = resultado
-                status_data = pd.Series(pd.NA, index=limpos.index, dtype="object")
-                status_data.loc[preenchidos] = validas.loc[preenchidos]
-                limpos[f"{coluna}_valida"] = status_data
-                invalidas = preenchidos & ~validas
-                for indice in limpos.index[invalidas]:
-                    self._registrar_problema(
-                        indice, coluna, "Data impossível ou não reconhecida", original.loc[indice]
-                    )
-                datas_invalidas += int(invalidas.sum())
-
-        valores_invalidos = 0
-        if self.opcoes_limpeza["converter_valores"].get():
-            for coluna in colunas_marcadas:
-                if self.tipos_colunas.get(coluna) != "Valor":
-                    continue
-                original = limpos[coluna].copy()
-                convertidos = original.map(
-                    lambda valor: None if self._valor_vazio(valor) else converter_valor(valor)
-                )
-                status_valor = pd.Series(pd.NA, index=limpos.index, dtype="object")
-                preenchidos = original.map(lambda valor: not self._valor_vazio(valor))
-                # O pandas pode converter None em NaN quando há números na coluna.
-                status_valor.loc[preenchidos] = convertidos.loc[preenchidos].notna()
-                limpos[coluna] = pd.to_numeric(convertidos, errors="coerce")
-                limpos[f"{coluna}_valido"] = status_valor
-                invalidas = preenchidos & convertidos.isna()
-                for indice in limpos.index[invalidas]:
-                    self._registrar_problema(
-                        indice, coluna, "Valor não reconhecido", original.loc[indice]
-                    )
-                valores_invalidos += int(invalidas.sum())
-
-        self.dados_limpos = limpos
-        self.resumo_limpeza = {
-            "linhas_vazias_removidas": linhas_vazias_removidas,
-            "linhas_duplicadas_removidas": duplicadas_removidas,
-            "cpfs_invalidos": invalidos_cpf,
-            "cpfs_repetidos": repetidos_cpf,
-            "datas_invalidas": datas_invalidas,
-            "valores_invalidos": valores_invalidos,
-            "problemas_registrados": len(self.linhas_problema),
-        }
+        # A mesma função é chamada na limpeza individual e no processamento de uma pasta.
+        regras = {chave: opcao.get() for chave, opcao in self.opcoes_limpeza.items()}
+        try:
+            resultado = motor.limpar(self.dados, self.tipos_colunas, colunas_marcadas,
+                                     regras, self.origens_linha, self.arquivos_ativos)
+        except (ValueError, TypeError, KeyError, OverflowError) as erro:
+            self._mostrar_erro("Confira os tipos e as regras antes de limpar", erro)
+            return
+        self.dados_exportar = self.caminho_exportado = None
+        self.dados_limpos = limpos = resultado.dados
+        self.resumo_limpeza = resultado.resumo
+        self.linhas_problema = resultado.problemas
+        self.excluidas = resultado.excluidas
+        self.motivos = resultado.motivos
+        linhas_vazias_removidas = resultado.resumo["linhas_vazias_removidas"]
+        duplicadas_removidas = resultado.resumo["linhas_duplicadas_removidas"]
+        invalidos_cpf = resultado.resumo["cpfs_invalidos"]
+        repetidos_cpf = resultado.resumo["cpfs_repetidos"]
+        datas_invalidas = resultado.resumo["datas_invalidas"]
+        valores_invalidos = resultado.resumo["valores_invalidos"]
         colunas_previa = list(colunas_marcadas)
         for coluna in colunas_marcadas:
             for sufixo in ("_valido", "_repetido", "_valida"):
@@ -606,10 +473,40 @@ class AplicativoPlanilhas(ctk.CTk):
         )
         self.mensagem.set(
             f"Limpeza concluída. {linhas_vazias_removidas} linhas vazias e "
-            f"{duplicadas_removidas} duplicadas removidas. Clique em Exportar para salvar."
+            f"{duplicadas_removidas} duplicadas removidas. Abra Relatório para revisar ou Exportar para salvar."
         )
         self.botao_exportar.configure(state="normal")
+        self.botao_relatorio.configure(state="normal")
         messagebox.showinfo("Resumo da limpeza", resumo)
+
+    def abrir_rotinas(self):
+        """O perfil guarda escolhas. A conferência vem antes de alterar a prévia."""
+        from scripts.rotinas import Rotinas
+        return Rotinas(self)
+
+    def aplicar_perfil(self, perfil, mapa):
+        """Usa a correspondência aprovada na cópia em memória, sem gravar no disco."""
+        from scripts.perfis import aplicar_mapa
+
+        novos = aplicar_mapa(self.dados, perfil, mapa)
+        self._invalidar_limpeza()
+        self.dados = novos
+        self.tipos_colunas = {nome: perfil["tipos"].get(nome, sugerir_tipo(nome))
+                              for nome in novos.columns}
+        self._mostrar_selecao_de_colunas(list(novos.columns))
+        for nome, caixa in self.colunas_escolhidas.items():
+            caixa.set(nome in perfil["selecionadas"] or nome == sgs.COLUNA)
+        for chave, valor in perfil["regras"].items():
+            self.opcoes_limpeza[chave].set(valor)
+        self.rotulo_tipo_relatorio.set(perfil["modelo"])
+        self.conferir()
+        self.mensagem.set(f"Perfil {perfil['nome']} aplicado à prévia. Confira os dados e clique em Limpar.")
+
+    def abrir_painel(self):
+        """O painel local funciona mesmo sem salvar a planilha ou instalar o Power BI."""
+        from scripts.painel_local import Painel
+        if self.dados_limpos is not None:
+            return Painel(self)
 
     def juntar_arquivos_compativeis(self) -> None:
         """Empilha arquivos que possuem os mesmos nomes de coluna na mesma ordem."""
@@ -620,6 +517,10 @@ class AplicativoPlanilhas(ctk.CTk):
             )
             return
 
+        if sgs.TODAS in self.menu_arquivos.cget("values"):
+            self.rotulo_arquivo.set(sgs.TODAS)
+            self._carregar_arquivo_atual()
+            return
         colunas_esperadas = list(self.dados.columns)
         quadros: list[pd.DataFrame] = []
         origens: dict[int, dict[str, object]] = {}
@@ -717,6 +618,7 @@ class AplicativoPlanilhas(ctk.CTk):
 
         copia = self.dados_limpos.copy(deep=True)
         tipos = self.tipos_colunas.copy()
+        nomes_originais = {nome: nome for nome in copia.columns}
         janela = ui.nova_janela(self, "Organizar e exportar", 760, 616)
         ui.botao(janela, principal=True, text="Salvar arquivo novo",
                  command=lambda: salvar_arquivo(), height=42).pack(
@@ -732,8 +634,12 @@ class AplicativoPlanilhas(ctk.CTk):
         ui.texto(ajustes, "Organizar e exportar", 21, negrito=True).pack(
             anchor="w", padx=10, pady=(6, 3))
         ui.texto(ajustes, f"Modelo {self.rotulo_tipo_relatorio.get()}  •  "
-                 "Os ajustes abaixo valem apenas para esta cópia.", 13, ui.SUAVE).pack(
-            anchor="w", padx=10, pady=(0, 9))
+                 "Estes ajustes só valem para a cópia.", 13, ui.SUAVE).pack(
+            anchor="w", padx=10, pady=(0, 6))
+        ui.texto(ajustes, "Antes de compartilhar, revise todas as abas. O Excel inclui colunas "
+                 "desmarcadas e pode conter CPFs, valores originais e problemas de linhas filtradas.",
+                 13, ui.LARANJA, True, wraplength=ui.tamanho_px(666), justify="left").pack(
+            anchor="w", padx=10, pady=(0, 5))
 
         quadro_ordem = ui.painel(ajustes)
         quadro_ordem.pack(fill="x", padx=6, pady=5)
@@ -748,13 +654,16 @@ class AplicativoPlanilhas(ctk.CTk):
             width=230,
         )
         menu_ordenar.grid(row=1, column=0, sticky="w", padx=10, pady=(0, 10))
+        menu_ordenar.nome_acessivel = "Ordenar pela coluna"
         sentido = tk.StringVar(value="Crescente")
-        ui.menu(
+        menu_sentido = ui.menu(
             quadro_ordem,
             variable=sentido,
             values=["Crescente", "Decrescente"],
             width=150,
-        ).grid(row=1, column=1, sticky="w", padx=10, pady=(0, 10))
+        )
+        menu_sentido.grid(row=1, column=1, sticky="w", padx=10, pady=(0, 10))
+        menu_sentido.nome_acessivel = "Ordem"
 
         quadro_filtro = ui.painel(ajustes)
         quadro_filtro.pack(fill="x", padx=6, pady=5)
@@ -762,12 +671,14 @@ class AplicativoPlanilhas(ctk.CTk):
             row=0, column=0, sticky="w", padx=10, pady=(10, 4)
         )
         coluna_filtrar = tk.StringVar(value=sem_coluna)
-        ui.menu(
+        menu_filtro = ui.menu(
             quadro_filtro,
             variable=coluna_filtrar,
             values=[sem_coluna, *opcoes_coluna],
             width=210,
-        ).grid(row=1, column=0, sticky="w", padx=10, pady=(0, 10))
+        )
+        menu_filtro.grid(row=1, column=0, sticky="w", padx=10, pady=(0, 10))
+        menu_filtro.nome_acessivel = "Filtrar pela coluna"
         operador_filtro = tk.StringVar(value="Contém")
         menu_filtrar = ui.menu(
             quadro_filtro,
@@ -776,6 +687,7 @@ class AplicativoPlanilhas(ctk.CTk):
             width=130,
         )
         menu_filtrar.grid(row=1, column=1, sticky="w", padx=10, pady=(0, 10))
+        menu_filtrar.nome_acessivel = "Condição do filtro"
         texto_filtro = ui.entrada(quadro_filtro, placeholder_text="Texto para procurar", width=230)
         texto_filtro.grid(row=1, column=2, sticky="ew", padx=10, pady=(0, 10))
         quadro_filtro.grid_columnconfigure(2, weight=1)
@@ -793,6 +705,7 @@ class AplicativoPlanilhas(ctk.CTk):
             width=210,
         )
         menu_editar.grid(row=1, column=0, sticky="w", padx=10, pady=(0, 8))
+        menu_editar.nome_acessivel = "Coluna para renomear ou mover"
         nome_novo = ui.entrada(quadro_colunas, placeholder_text="Novo nome da coluna", width=230)
         nome_novo.grid(row=1, column=1, sticky="ew", padx=10, pady=(0, 8))
         posicao = ui.entrada(quadro_colunas, placeholder_text="Posição (1, 2, 3...)", width=170)
@@ -827,6 +740,7 @@ class AplicativoPlanilhas(ctk.CTk):
                 )
                 return
             copia.rename(columns={atual: novo}, inplace=True)
+            nomes_originais[novo] = nomes_originais.pop(atual)
             if atual in tipos:
                 tipos[novo] = tipos.pop(atual)
             atualizar_menus(novo)
@@ -915,80 +829,25 @@ class AplicativoPlanilhas(ctk.CTk):
                 messagebox.showerror("Destino não permitido", aviso, parent=janela)
                 return
 
-            resumo_itens: list[dict[str, object]] = [
-                {"item": "arquivos_origem", "valor": ", ".join(self.arquivos_ativos)},
-                {"item": "linhas_exportadas", "valor": len(dados_finais)},
-                {"item": "colunas_exportadas", "valor": len(dados_finais.columns)},
-                {
-                    "item": "ordenacao",
-                    "valor": coluna_sort if coluna_sort in dados_finais.columns else "sem ordenação",
-                },
-                {"item": "filtro", "valor": f"{coluna_filtro}: {operador_filtro.get()} {termo}" if termo else "sem filtro"},
-            ]
-            nomes_resumo = {
-                "linhas_vazias_removidas": "Linhas vazias removidas",
-                "linhas_duplicadas_removidas": "Linhas duplicadas removidas",
-                "cpfs_invalidos": "CPFs inválidos",
-                "cpfs_repetidos": "CPFs repetidos",
-                "datas_invalidas": "Datas impossíveis ou não reconhecidas",
-                "valores_invalidos": "Valores não reconhecidos",
-                "problemas_registrados": "Ocorrências registradas",
-            }
-            resumo_itens = [
-                {
-                    "item": {
-                        "arquivos_origem": "Arquivos de origem",
-                        "linhas_exportadas": "Linhas exportadas",
-                        "colunas_exportadas": "Colunas exportadas",
-                        "ordenacao": "Ordenação aplicada",
-                        "filtro": "Filtro aplicado",
-                    }.get(str(item["item"]), str(item["item"])),
-                    "valor": item["valor"],
-                }
-                for item in resumo_itens
-            ]
-            resumo_itens.extend(
-                {
-                    "item": nomes_resumo.get(nome, nome.replace("_", " ").title()),
-                    "valor": valor,
-                }
-                for nome, valor in self.resumo_limpeza.items()
-            )
-            quadro_resumo = pd.DataFrame(resumo_itens).rename(
-                columns={"item": "Indicador", "valor": "Resultado"}
-            )
-            colunas_problemas = [
-                "arquivo", "linha", "coluna", "problema", "valor_original"
-            ]
-            quadro_problemas = pd.DataFrame(
-                self.linhas_problema,
-                columns=colunas_problemas,
-            )
+            ordenacao = coluna_sort if coluna_sort in dados_finais else "sem ordenação"
+            filtro = (f"{coluna_filtro}: {operador_filtro.get()} {termo}"
+                      if coluna_filtro != sem_coluna and termo else "sem filtro")
             try:
-                # Se a gravação ou a formatação falhar, preserva a base anterior.
-                with TemporaryDirectory(dir=destino.parent) as pasta_temporaria:
-                    novo = Path(pasta_temporaria) / "novo.xlsx"
-                    with pd.ExcelWriter(novo, engine="openpyxl") as escritor:
-                        dados_finais.to_excel(escritor, index=False, sheet_name="Dados limpos")
-                        quadro_resumo.to_excel(
-                            escritor, index=False, sheet_name="Resumo", startrow=3
-                        )
-                        quadro_problemas.to_excel(
-                            escritor, index=False, sheet_name="Linhas com problema"
-                        )
-                    self._aplicar_estilo_excel(novo)
-                    novo.replace(destino)
+                # O diálogo de gravação individual já confirma a substituição de uma cópia.
+                motor.salvar_excel(destino, dados_finais, self.resumo_limpeza, self.linhas_problema,
+                                   tipos, self.arquivos_ativos, ordenacao, filtro, substituir=True)
             except Exception as erro:
                 self._mostrar_erro("Não consegui salvar o arquivo novo", erro)
                 return
 
             self.dados_exportar = dados_finais
+            self.nomes_originais = nomes_originais
             self.caminho_exportado = destino
             self.botao_relatorio.configure(state="normal")
             self._mostrar_previa(list(dados_finais.columns))
             self.mensagem.set(
                 f"{len(dados_finais)} linhas exportadas. As ocorrências são da limpeza antes do filtro. "
-                "Clique em Relatório para abrir o Power BI."
+                "Abra Relatório para ver o painel local ou acessar o Power BI."
             )
             janela.destroy()
             orientacao = f"Clique em Relatório para gerar o painel de {tipo} com este arquivo."
@@ -1000,181 +859,7 @@ class AplicativoPlanilhas(ctk.CTk):
             )
 
     def _aplicar_estilo_excel(self, caminho: Path) -> None:
-        """Dá um visual consistente ao Excel sem mudar a estrutura dos dados."""
-        from openpyxl import load_workbook
-        from openpyxl.formatting.rule import FormulaRule
-        from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-        from openpyxl.utils import get_column_letter
-
-        livro = load_workbook(caminho)
-        verde = "008F5A"
-        verde_escuro = "006B45"
-        verde_claro = "E8F5ED"
-        verde_alternado = "F5FAF7"
-        amarelo_claro = "FFF2CC"
-        vermelho_claro = "FCE4D6"
-        fonte_cabecalho = Font(name="Aptos", size=11, bold=True, color="FFFFFF")
-        preenchimento_verde = PatternFill("solid", fgColor=verde_claro)
-        preenchimento_alternado = PatternFill("solid", fgColor=verde_alternado)
-        preenchimento_ruim = PatternFill("solid", fgColor=vermelho_claro)
-        preenchimento_atencao = PatternFill("solid", fgColor=amarelo_claro)
-
-        def formatar_cabecalho(aba: object, linha: int) -> None:
-            """Formata uma linha de títulos com o verde do modelo enviado."""
-            aba.row_dimensions[linha].height = 28
-            for celula in aba[linha]:
-                celula.fill = PatternFill("solid", fgColor=verde)
-                celula.font = fonte_cabecalho
-                celula.alignment = Alignment(
-                    horizontal="center", vertical="center", wrap_text=True
-                )
-                celula.border = Border(bottom=Side(style="medium", color=verde_escuro))
-
-        def formatar_linhas(aba: object, primeira: int, ultima: int) -> None:
-            """Cria faixas alternadas por regra do Excel, sem percorrer cada célula."""
-            if ultima < primeira or aba.max_column == 0:
-                return
-            fim_coluna = get_column_letter(aba.max_column)
-            intervalo = f"A{primeira}:{fim_coluna}{ultima}"
-            aba.conditional_formatting.add(
-                intervalo,
-                FormulaRule(
-                    formula=["MOD(ROW(),2)=0"],
-                    fill=preenchimento_alternado,
-                ),
-            )
-            aba.sheet_format.defaultRowHeight = 22
-
-        def ajustar_larguras(aba: object, linha_cabecalho: int = 1) -> None:
-            """Ajusta cada coluna ao conteúdo sem deixar campos enormes."""
-            limite_linhas = min(aba.max_row, linha_cabecalho + 100)
-            for indice_coluna in range(1, aba.max_column + 1):
-                letra = get_column_letter(indice_coluna)
-                maior = len(str(aba.cell(linha_cabecalho, indice_coluna).value or ""))
-                for numero_linha in range(linha_cabecalho + 1, limite_linhas + 1):
-                    valor = aba.cell(numero_linha, indice_coluna).value
-                    maior = max(maior, len(str(valor)) if valor is not None else 0)
-                aba.column_dimensions[letra].width = min(max(maior + 3, 12), 42)
-
-        dados = livro["Dados limpos"]
-        dados.sheet_view.showGridLines = False
-        dados.sheet_properties.tabColor = verde
-        dados.freeze_panes = "A2"
-        if dados.max_column > 0:
-            formatar_cabecalho(dados, 1)
-            if dados.max_row > 1:
-                formatar_linhas(dados, 2, dados.max_row)
-            dados.auto_filter.ref = dados.dimensions
-            ajustar_larguras(dados)
-
-            for indice_coluna in range(1, dados.max_column + 1):
-                celula_titulo = dados.cell(1, indice_coluna)
-                titulo = str(celula_titulo.value or "")
-                letra = get_column_letter(indice_coluna)
-                tipo = self.tipos_colunas.get(titulo, "")
-                if tipo in {"Valor", "Número", "CPF"}:
-                    for numero_linha in range(2, dados.max_row + 1):
-                        celula = dados.cell(numero_linha, indice_coluna)
-                        if tipo == "Valor" and isinstance(celula.value, (int, float)):
-                            celula.number_format = '"R$" #,##0.00;[Red]-"R$" #,##0.00'
-                            celula.alignment = Alignment(horizontal="right", vertical="center")
-                        elif tipo == "Número" and isinstance(celula.value, (int, float)):
-                            celula.number_format = "#,##0.##;[Red]-#,##0.##"
-                            celula.alignment = Alignment(horizontal="right", vertical="center")
-                        elif tipo == "CPF":
-                            celula.number_format = "@"
-
-                intervalo = f"{letra}2:{letra}{max(dados.max_row, 2)}"
-                if titulo.endswith("_valido") or titulo.endswith("_valida"):
-                    dados.conditional_formatting.add(
-                        intervalo,
-                        FormulaRule(
-                            formula=[f"{letra}2=TRUE"],
-                            fill=PatternFill("solid", fgColor="D9EAD3"),
-                            font=Font(color="276221", bold=True),
-                        ),
-                    )
-                    dados.conditional_formatting.add(
-                        intervalo,
-                        FormulaRule(
-                            formula=[f"{letra}2=FALSE"],
-                            fill=preenchimento_ruim,
-                            font=Font(color="9C0006", bold=True),
-                        ),
-                    )
-                elif titulo.endswith("_repetido"):
-                    dados.conditional_formatting.add(
-                        intervalo,
-                        FormulaRule(
-                            formula=[f"{letra}2=TRUE"],
-                            fill=preenchimento_atencao,
-                            font=Font(color="7F6000", bold=True),
-                        ),
-                    )
-
-        resumo = livro["Resumo"]
-        resumo.sheet_view.showGridLines = False
-        resumo.sheet_properties.tabColor = "E4B63C"
-        resumo.merge_cells("A1:B1")
-        titulo_resumo = resumo["A1"]
-        titulo_resumo.value = "RESUMO DA LIMPEZA"
-        titulo_resumo.fill = PatternFill("solid", fgColor=verde_escuro)
-        titulo_resumo.font = Font(name="Aptos Display", size=17, bold=True, color="FFFFFF")
-        titulo_resumo.alignment = Alignment(vertical="center", indent=1)
-        resumo.row_dimensions[1].height = 38
-        resumo.merge_cells("A2:B2")
-        resumo["A2"] = "Arquivos de origem: " + ", ".join(self.arquivos_ativos)
-        resumo["A2"].fill = preenchimento_verde
-        resumo["A2"].font = Font(name="Aptos", size=10, color=verde_escuro, bold=True)
-        resumo["A2"].alignment = Alignment(vertical="center", wrap_text=True, indent=1)
-        resumo.row_dimensions[2].height = 32
-        resumo.merge_cells("A3:B3")
-        resumo["A3"] = "Confira os indicadores abaixo e investigue as ocorrências na aba seguinte."
-        resumo["A3"].font = Font(name="Aptos", size=10, italic=True, color="52645A")
-        resumo["A3"].alignment = Alignment(vertical="center", wrap_text=True, indent=1)
-        resumo.row_dimensions[3].height = 26
-        formatar_cabecalho(resumo, 4)
-        if resumo.max_row > 4:
-            formatar_linhas(resumo, 5, resumo.max_row)
-        resumo.column_dimensions["A"].width = 38
-        resumo.column_dimensions["B"].width = 56
-        resumo.freeze_panes = "A5"
-        if resumo.max_row >= 4:
-            resumo.auto_filter.ref = f"A4:B{resumo.max_row}"
-
-        problemas = livro["Linhas com problema"]
-        problemas.sheet_view.showGridLines = False
-        problemas.sheet_properties.tabColor = "D9822B"
-        problemas.freeze_panes = "A2"
-        if problemas.max_column > 0:
-            formatar_cabecalho(problemas, 1)
-            if problemas.max_row > 1:
-                formatar_linhas(problemas, 2, problemas.max_row)
-            problemas.auto_filter.ref = problemas.dimensions
-            ajustar_larguras(problemas)
-            for indice_coluna in range(1, problemas.max_column + 1):
-                nome = str(problemas.cell(1, indice_coluna).value or "")
-                if nome == "valor_original":
-                    letra = get_column_letter(indice_coluna)
-                    problemas.column_dimensions[letra].width = 42
-                    for numero_linha in range(2, problemas.max_row + 1):
-                        problemas.cell(numero_linha, indice_coluna).alignment = Alignment(
-                            vertical="center", wrap_text=True
-                        )
-                if nome == "problema":
-                    for numero_linha in range(2, problemas.max_row + 1):
-                        celula = problemas.cell(numero_linha, indice_coluna)
-                        texto = str(celula.value or "").casefold()
-                        if "inválid" in texto or "impossível" in texto:
-                            celula.fill = preenchimento_ruim
-                            celula.font = Font(name="Aptos", size=10, color="9C0006", bold=True)
-                        elif "repetido" in texto:
-                            celula.fill = preenchimento_atencao
-                            celula.font = Font(name="Aptos", size=10, color="7F6000", bold=True)
-
-        livro.active = 0
-        livro.properties.creator = ui.NOME
-        livro.save(caminho)
+        motor.aplicar_estilo_excel(caminho, self.tipos_colunas, self.arquivos_ativos)
 
     @staticmethod
     def _sugerir_tipo_relatorio(colunas: list[str]) -> str:
@@ -1206,7 +891,7 @@ class AplicativoPlanilhas(ctk.CTk):
         salvo = Path(__file__).resolve().parent / "relatorios_power_bi" / f"Relatorio_{nome}.pbix"
         padrao = (PASTA_SAIDA / BASES_RELATORIO[tipo]).resolve()
         pode_abrir = arquivo.resolve() == padrao and salvo.is_file()
-        janela = ui.nova_janela(self, "Relatório", 560, 454 if tipo == "Pessoas" else 410)
+        janela = ui.nova_janela(self, "Relatório", 560, 494 if tipo == "Pessoas" else 445)
         ui.texto(janela, "POWER BI DESKTOP", 12, ui.CIANO, True).pack(
             anchor="w", padx=22, pady=(20, 3))
         ui.texto(janela, f"Relatório de {tipo}" if tipo != "Genérico" else "Relatório genérico",
@@ -1271,16 +956,22 @@ class AplicativoPlanilhas(ctk.CTk):
             title="Escolha uma ou mais planilhas",
             filetypes=[("Planilhas Excel e CSV", "*.xlsx *.csv"), ("Todos os arquivos", "*.*")],
         )
+        self._receber_arquivos(caminhos)
+
+    def _receber_arquivos(self, caminhos) -> None:
+        """O botão, o exemplo e o gesto de soltar arquivos usam a mesma validação."""
         if not caminhos:
             return
-
+        caminhos = list(dict.fromkeys(str(caminho) for caminho in caminhos))
         invalidos = [
             caminho
             for caminho in caminhos
-            if Path(caminho).suffix.lower() not in {".xlsx", ".csv"}
+            if Path(caminho).suffix.lower() not in {".xlsx", ".csv"} or not Path(caminho).is_file()
         ]
         if invalidos:
-            messagebox.showerror("Formato não aceito", "Escolha somente arquivos .xlsx e .csv.")
+            messagebox.showerror("Não consegui abrir a seleção",
+                                 "Escolha arquivos .xlsx ou .csv disponíveis no computador. "
+                                 "Pastas e outros formatos não são aceitos.", parent=self)
             return
 
         self.arquivos = list(caminhos)
@@ -1288,6 +979,10 @@ class AplicativoPlanilhas(ctk.CTk):
             f"{indice + 1}. {Path(caminho).name}"
             for indice, caminho in enumerate(self.arquivos)
         ]
+        # Para CSVs do SGS a opção inicial reúne todos os códigos selecionados.
+        # Ainda é possível escolher um único arquivo no mesmo menu.
+        if len(caminhos) > 1 and all(sgs.codigo_sgs(p) for p in caminhos):
+            opcoes.insert(0, sgs.TODAS)
         self.menu_arquivos.configure(values=opcoes, state="normal")
         self.rotulo_arquivo.set(opcoes[0])
         self._carregar_arquivo_atual()
@@ -1329,24 +1024,8 @@ class AplicativoPlanilhas(ctk.CTk):
 
     @staticmethod
     def _detectar_csv(caminho: str) -> tuple[str, str]:
-        """Tenta UTF-8 e Latin-1 e descobre se o CSV usa vírgula ou ponto e vírgula."""
-        # Lê só o começo do arquivo para não carregar um CSV grande inteiro na memória.
-        with Path(caminho).open("rb") as arquivo:
-            amostra_bytes = arquivo.read(8192)
-        codificacao = "utf-8-sig"
-        try:
-            amostra = amostra_bytes.decode(codificacao)
-        except UnicodeDecodeError:
-            codificacao = "latin-1"
-            amostra = amostra_bytes.decode(codificacao)
-
-        try:
-            separador = csv.Sniffer().sniff(amostra, delimiters=";,").delimiter
-        except csv.Error:
-            linhas = amostra.splitlines()
-            primeira_linha = linhas[0] if linhas else ""
-            separador = ";" if primeira_linha.count(";") > primeira_linha.count(",") else ","
-        return separador, codificacao
+        from scripts.lotes import detectar_csv
+        return detectar_csv(caminho)
 
     def _ler_planilha_atual(self) -> None:
         """Lê o arquivo mantendo os valores em texto para preservar CPFs e códigos."""
@@ -1354,7 +1033,13 @@ class AplicativoPlanilhas(ctk.CTk):
         if caminho is None:
             return
         try:
-            if Path(caminho).suffix.lower() == ".xlsx":
+            conjunto = self.rotulo_arquivo.get() == sgs.TODAS
+            fontes = self.arquivos if conjunto else [caminho]
+            origem_sgs = sgs.codigo_sgs(caminho) and all(sgs.codigo_sgs(p) for p in self.arquivos)
+            if origem_sgs:
+                dados, origens = sgs.ler_series(fontes, self._detectar_csv)
+                detalhe = f"Banco Central | {len(fontes)} arquivo(s) | {len(dados)} observações"
+            elif Path(caminho).suffix.lower() == ".xlsx":
                 dados = pd.read_excel(
                     caminho,
                     sheet_name=self.rotulo_aba.get(),
@@ -1382,8 +1067,8 @@ class AplicativoPlanilhas(ctk.CTk):
             self.dados_exportar = None
             self.caminho_exportado = None
             nome_origem = Path(caminho).name
-            self.arquivos_ativos = [nome_origem]
-            self.origens_linha = {
+            self.arquivos_ativos = [Path(p).name for p in fontes]
+            self.origens_linha = origens if origem_sgs else {
                 indice: {"arquivo": nome_origem, "linha": int(indice) + 2}
                 for indice in dados.index
             }
@@ -1391,7 +1076,7 @@ class AplicativoPlanilhas(ctk.CTk):
             self.resumo_limpeza = {}
             self.botao_exportar.configure(state="disabled")
             self.botao_relatorio.configure(state="disabled")
-            if len(self.arquivos) > 1:
+            if len(self.arquivos) > 1 and not conjunto:
                 self.botao_juntar.grid()
             else:
                 self.botao_juntar.grid_remove()
@@ -1447,11 +1132,16 @@ class AplicativoPlanilhas(ctk.CTk):
                 text=str(nome)[:34]))
             caixa.bind("<Leave>", lambda e: self.legenda.configure(text=self.texto_previa))
             seletor = ui.menu(
-                self.lista_colunas, values=TIPOS_DE_COLUNA, width=105, height=27,
+                self.lista_colunas, values=TIPOS_DE_COLUNA, width=ui.tamanho_px(105), height=27,
                 command=lambda tipo, nome=coluna: self._ao_mudar_tipo(nome, tipo),
             )
             seletor.set(self.tipos_colunas[coluna])
+            seletor.nome_acessivel = f"Tipo da coluna {coluna}"
             seletor.grid(row=i, column=1, sticky="e", padx=(0, 3), pady=4)
+            if coluna == sgs.COLUNA and all(sgs.codigo_sgs(p) for p in self.arquivos):
+                # A série é a chave para evitar que valores diferentes sejam somados.
+                caixa.configure(state="disabled")
+                seletor.configure(state="disabled")
 
     def _alternar_coluna(self) -> None:
         self._invalidar_limpeza()
@@ -1496,6 +1186,7 @@ class AplicativoPlanilhas(ctk.CTk):
             dados = self.dados
             situacao, passo = "Original", 2
         colunas = list(dict.fromkeys(c for c in colunas if dados is not None and c in dados.columns))
+        self.colunas_visiveis = colunas
         valores = (
             len(self.arquivos_ativos), len(dados) if dados is not None else None, len(colunas),
             len(self.linhas_problema) if self.dados_limpos is not None else None,
@@ -1503,14 +1194,14 @@ class AplicativoPlanilhas(ctk.CTk):
         for contador, valor in zip(self.contadores, valores):
             numero = "—" if valor is None else f"{valor:,}".replace(",", ".")
             contador.configure(text=numero, font=ui.fonte(23 if len(numero) <= 6 else 16, True))
-        self._destacar_passo(passo if colunas else 1)
+        self._destacar_passo(passo if colunas or self.colunas_escolhidas else 1)
         if not colunas:
             self.quadro_tabela.grid_remove()
             self.inicio.grid()
             self.chamada.configure(text="Escolha as colunas" if self.colunas_escolhidas else "Selecione uma planilha")
             self.dica.configure(text="Marque as colunas na lista à esquerda." if self.colunas_escolhidas
                                 else "Clique aqui para abrir um arquivo XLSX ou CSV.")
-            self.situacao.configure(text="   Sem dados   ", text_color=ui.LILAS, fg_color="#292446")
+            self.situacao.configure(text="   Sem dados   ", text_color=ui.LILAS, fg_color=ui.NOTA)
             self.texto_previa = "Até 100 linhas"
             self.legenda.configure(text=self.texto_previa)
             return
@@ -1518,7 +1209,7 @@ class AplicativoPlanilhas(ctk.CTk):
         self.inicio.grid_remove()
         self.quadro_tabela.grid(row=2, column=0, sticky="nsew", padx=9, pady=(7, 10))
         self.situacao.configure(text=f"   {situacao}   ", text_color=ui.VERDE if passo >= 4 else ui.CIANO,
-                                 fg_color="#103332" if passo >= 4 else ui.ATIVO)
+                                 fg_color=ui.SUCESSO if passo >= 4 else ui.ATIVO)
         self.texto_previa = f"{min(len(dados), 100)} de {len(dados)} linhas"
         self.legenda.configure(text=self.texto_previa)
         previa = dados.loc[:, colunas].head(100)
@@ -1530,9 +1221,13 @@ class AplicativoPlanilhas(ctk.CTk):
             tamanho = max(len(str(nome)) + 2, max((len(str(v)) for v in previa[nome]), default=0))
             largura = max(94, min(265, tamanho * 8 + 24))
             self.tabela.heading(codigo, text=str(nome), anchor="w")
-            self.tabela.column(codigo, width=int(largura * escala), minwidth=60, stretch=True)
+            self.tabela.column(codigo, width=int(ui.tamanho_px(largura) * escala), minwidth=60, stretch=True)
         for i, linha in enumerate(previa.itertuples(index=False, name=None)):
             textos = ["(vazio)" if self._valor_vazio(valor) else str(valor) for valor in linha]
+            # O texto do aviso comunica o problema mesmo sem perceber a cor.
+            for j, nome in enumerate(colunas):
+                if str(nome).endswith(("_valido", "_valida", "_repetido")):
+                    textos[j] = {"True": "Sim", "False": "Não"}.get(textos[j], textos[j])
             tags = ["par" if i % 2 else "impar"]
             if any((str(nome).endswith(("_valida", "_valido")) and str(v) == "False")
                    or (str(nome).endswith("_repetido") and str(v) == "True")

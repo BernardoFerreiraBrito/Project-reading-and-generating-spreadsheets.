@@ -1,8 +1,19 @@
 # Task automation project
 
+Abra o [guia da Fase 2](docs/FASE_2.md). Para testar o relatório local, use **Ctrl + E → Limpar → Relatório**. Depois de exportar, os projetos detalhados ficam em **Relatório → Power BI**.
+
+
+**Fase 1** — execute `app.py` e experimente **Ctrl + E** para abrir o exemplo fictício. Use **F1** para ajustar tema, tamanho do texto e orientação por etapa. O [guia de acessibilidade](docs/FASE_1.md) explica o restante dos atalhos.
+
+**Fase 4 em planejamento** — leia o [plano de segurança e privacidade](docs/PRIVACIDADE.md). O Excel ainda pode conter dados originais, campos desmarcados e valores registrados na aba de problemas.
+
 Limpe planilhas Excel e arquivos CSV com Python e analise os resultados em três painéis interativos do Power BI Desktop. A janela em português roda no computador, sem servidor. Os exemplos usam apenas dados fictícios.
 
 ![Ilustração da tela inicial com as cinco etapas de trabalho](docs/interface.png)
+
+## Perfis e lotes
+
+Use **Perfis e lotes → Testar lote fictício** para conferir dois arquivos e uma mudança de nome de coluna. Para repetir uma limpeza, salve as escolhas e confirme a prévia antes de processar outra pasta. O [guia da Fase 3](docs/FASE_3.md) mostra como fazer o teste, onde ficam os perfis e o que revisar no Excel.
 
 ## O que dá para explorar
 
@@ -74,4 +85,8 @@ As cores, o tamanho dos textos e os estilos dos controles ficam em `scripts/visu
 | `local/` | Cópias geradas com os caminhos do computador e pacotes locais |
 | `relatorios_power_bi/` | Arquivos PBIX usados pelo aplicativo, excluídos do Git |
 
+## Compartilhar o projeto
 
+Use apenas exemplos fictícios. O script `scripts/preparar_publicacao.py` prepara uma cópia para revisão local. Os arquivos PBIX contêm dados importados e ficam fora do pacote, assim como Excel, CSV, caches e caminhos de trabalho.
+
+Consulte [Como preparar a publicação](docs/PUBLICACAO.md) e [Como contribuir](CONTRIBUTING.md).

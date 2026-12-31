@@ -1,0 +1,392 @@
+"""Cálculos locais dos painéis. A janela e o HTML recebem o mesmo resumo."""
+from __future__ import annotations
+
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import math
+import re
+import unicodedata
+
+import pandas as pd
+if __package__:
+    from . import series_sgs, cenarios as cenario, financeiro, compras, setores
+else:
+    import series_sgs, cenarios as cenario, financeiro, compras, setores
+
+
+def formatar(valor, moeda=False):
+    """Exibe uma contagem ou um valor em português, sem mudar a região do Windows."""
+    try:
+        numero = Decimal(str(valor))
+        if not numero.is_finite():
+            return "—"
+        if not moeda and numero == numero.to_integral_value():
+            return f"{int(numero):,}".replace(",", ".")
+        arredondado = numero.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        texto = f"{arredondado:,.2f}".translate(str.maketrans(",.", ".,"))
+        return ("R$ " if moeda else "") + texto
+    except (InvalidOperation, TypeError, ValueError, OverflowError):
+        return "—"
+
+
+_chave = cenario.chave
+
+
+def _rotulo(valor):
+    """Reduz exposição acidental em rótulos. Não é um mecanismo de anonimização."""
+    if pd.isna(valor) or not str(valor).strip():
+        return "Sem categoria"
+    texto = unicodedata.normalize("NFKC", str(valor)).strip()
+    if (len(texto) > 64 or len(texto.split()) > 9 or len(re.findall(r"\d", texto)) >= 7
+            or re.search(r"@|\*{2}|[\r\n]|https?://|\b(cpf|e-?mail|telefone)\b", texto, re.I)
+            or any(unicodedata.category(c).startswith("C") for c in texto)):
+        return "Rótulo oculto"
+    texto = " ".join(texto.split())
+    # "Todas" tem uma função especial no seletor.
+    return texto + " (categoria)" if texto in {"Todas", "Sem categoria", "Rótulo oculto"} else texto
+
+
+def _numeros(coluna):
+    from scripts.motor import converter_valor
+    return pd.to_numeric(coluna.map(converter_valor), errors="coerce").astype("float64")
+
+
+def _somar(valores):
+    """Some em decimal para que meio centavo no ticket seja arredondado corretamente."""
+    if valores is None:
+        return None
+    conhecidos = valores.dropna()
+    return sum((Decimal(str(v)) for v in conhecidos), Decimal(0)) if len(conhecidos) else None
+
+
+def _total_por_item(quantidades, precos):
+    def calcular(qtd, preco):
+        if pd.isna(qtd) or pd.isna(preco):
+            return float("nan")
+        valor = Decimal(str(qtd)) * Decimal(str(preco))
+        try:
+            return float(valor.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        except InvalidOperation:
+            return float("nan")
+    return pd.Series([calcular(q, p) for q, p in zip(quantidades, precos)],
+                     index=quantidades.index, dtype="float64")
+
+
+def _meses(coluna):
+    # A limpeza e os gráficos seguem a mesma validação de calendário.
+    from scripts.motor import converter_datas
+    return converter_datas(coluna).dt.strftime("%Y-%m").fillna("Sem data")
+
+
+def _vazios(coluna):
+    return coluna.astype("string").fillna("").str.strip().eq("")
+
+
+def _serie(titulo, grupos, valores=None, moeda=False, mensal=False):
+    """As barras mostram soma quando há valores e contagem nos demais casos."""
+    if valores is None:
+        totais = grupos.value_counts()
+    else:
+        # Uma categoria sem nenhum valor conhecido não é uma venda de valor zero.
+        if moeda:
+            totais = valores.groupby(grupos).agg(_somar).dropna()
+        else:
+            totais = valores.groupby(grupos).sum(min_count=1).dropna()
+    totais = totais.sort_index() if mensal else totais.sort_values(ascending=False)
+    itens = [(str(nome), float(valor)) for nome, valor in totais.items() if math.isfinite(valor)]
+    return {"titulo": titulo, "itens": itens, "moeda": moeda}
+
+
+def _pessoas(tabela, buscar, avisos):
+    """Conta cadastros, não documentos distintos. Repetição e validade são independentes."""
+    cpf = buscar("CPF", "Documento", "CPF cliente", "CPF do cliente")
+    valido = buscar("CPF valido", "Documento valido", "CPF cliente valido", "CPF do cliente valido")
+    repetido = buscar("CPF repetido", "Documento repetido", "CPF cliente repetido", "CPF do cliente repetido")
+    campos = [buscar("Nome", "Nome completo", "Cliente", "Nome do cliente"), cpf,
+              buscar("Cidade", "Município"), buscar("Estado", "UF", "Sigla UF"),
+              buscar("Email", "E-mail", "Correio eletrônico")]
+    vazios = sum(int(_vazios(tabela[c]).sum()) for c in campos if c is not None)
+    if any(c is not None for c in campos):
+        avisos.append(f"Campos vazios entre nome, CPF, cidade, estado e e-mail disponíveis: {vazios}.")
+    else:
+        avisos.append("Faltam os campos de cadastro para avaliar o preenchimento.")
+    sim = {"true", "verdadeiro", "sim", "1", "1.0", "valido"}
+    nao = {"false", "falso", "nao", "0", "0.0", "invalido"}
+    status = pd.Series("Sem validação", index=tabela.index, dtype="string")
+    if valido is not None:
+        marcas = tabela[valido].map(_chave)
+        status.loc[marcas.isin(sim)] = "Válido"
+        status.loc[marcas.isin(nao)] = "Inválido"
+    if cpf is not None:
+        status.loc[_vazios(tabela[cpf]) & status.ne("Inválido")] = "Sem CPF"
+    if valido is None or repetido is None or status.eq("Sem validação").any():
+        avisos.append("Faltam verificações de CPF. Ative o tratamento de CPF na limpeza para calculá-las.")
+    repeticoes = "—"
+    if repetido is not None:
+        n = int(tabela[repetido].map(_chave).isin(sim).sum())
+        repeticoes = formatar(n)
+        if n:
+            avisos.append("Cada linha com documento repetido conta uma vez. Um CPF válido também pode se repetir.")
+    cartoes = [
+        ("Cadastros", formatar(len(tabela))),
+        ("CPF válido", formatar(status.eq("Válido").sum()) if valido is not None else "—"),
+        ("CPF inválido", formatar(status.eq("Inválido").sum()) if valido is not None else "—"),
+        ("CPF repetido", repeticoes),
+    ]
+    return cartoes, status if valido is not None else None
+
+
+def analisar(dados, tipo, periodo="Todos", dimensao="", categoria="Todas", tipos=None, ate="Mesmo mês"):
+    """Filtra uma visão da planilha e devolve apenas indicadores e grupos permitidos."""
+    modelos = ("Vendas", "Pessoas", "Financeiro", *setores.ARQUIVOS)
+    tipo = next((nome for nome in modelos if _chave(nome) == _chave(tipo)), "Genérico")
+    vendas, pessoas = tipo == "Vendas", tipo == "Pessoas"
+    avisos, series = [], []
+    dados = pd.DataFrame() if dados is None else dados.reset_index(drop=True)
+    dados = dados.loc[:, ~dados.columns.duplicated()]
+    if series_sgs.COLUNA in dados.columns:
+        return series_sgs.painel_series(dados, periodo, categoria, _numeros)
+    nomes = {_chave(c): c for c in dados.columns}
+    tipos = tipos or {}
+
+    def buscar(*opcoes):
+        return next((nomes[_chave(n)] for n in opcoes if _chave(n) in nomes), None)
+
+    # Somente cabeçalhos reconhecidos entram nos filtros, nunca nomes de clientes
+    # ou campos de observação. A escolha manual de tipo não amplia essa lista.
+    permitidos = {
+        "Produto": ("Produto", "Item"), "Vendedor": ("Vendedor",),
+        "Cidade": ("Cidade", "Município"), "Estado": ("Estado",),
+        "UF": ("UF", "Sigla UF"), "Categoria": ("Categoria", "Grupo", "Classe",
+                                                 "Tipo", "Departamento", "Segmento"),
+    }
+    permitidos.update({
+        "Fornecedor": compras.FORNECEDOR, "Departamento": cenario.SETOR, "Cargo": ("Cargo", "Função"),
+        "Situação": ("Situação", "Status", "Vínculo", "Situação funcional"),
+        "Regime": cenario.REGIME, "Natureza": cenario.NATUREZA,
+        "Modalidade": ("Modalidade", "Tipo de contrato"), "Canal": ("Canal", "Canal de vendas"),
+        "Região": ("Região", "Regional"), "Pagamento": ("Forma de pagamento", "Pagamento"),
+    })
+    ordem = (["Departamento", "Cidade", "Estado", "UF", "Situação", "Cargo"] if pessoas else
+             ["Fornecedor", "Produto", "Categoria", "Modalidade", "Regime", "Natureza", "Pagamento", "Cidade", "UF"] if tipo == "Financeiro" else
+             ["Produto", "Vendedor", "Categoria", "Cidade", "UF", "Estado", "Região", "Canal", "Pagamento"] if vendas else
+             ["Categoria", "Produto", "Cidade", "Estado", "UF", "Vendedor"])
+    if tipo in setores.ARQUIVOS:
+        permitidos.update(setores.GRUPOS)
+        permitidos["Vendedor"] = ("Vendedor", "Consultor", "Representante")
+        if tipo == "Recursos Humanos":
+            permitidos["Departamento"] = ("Departamento", "Área", "Setor", "Equipe")
+        ordem = setores.DIMENSOES[tipo]
+    grupos = {}
+    for nome in ordem:
+        coluna = buscar(*permitidos[nome])
+        if coluna is not None and coluna not in grupos.values() and _chave(tipos.get(coluna)) not in {"cpf", "nome", "email", "e mail"}:
+            grupos[nome] = coluna
+    dimensao = next((g for g in grupos if _chave(g) == _chave(dimensao)), next(iter(grupos), ""))
+    categorias = []
+    filtro = pd.Series(True, index=dados.index)
+    rotulos = None
+    if dimensao:
+        rotulos = dados[grupos[dimensao]].map(_rotulo)
+        categorias = sorted(rotulos.unique().tolist(), key=_chave)
+        if "Rótulo oculto" in categorias:
+            avisos.append("Rótulos com possível dado pessoal ou texto extenso foram agrupados em Rótulo oculto.")
+    elif tipo in setores.ARQUIVOS:
+        avisos.append("Para agrupar, inclua uma destas colunas na seleção. " + ", ".join(ordem) + ".")
+    else:
+        avisos.append("Sem coluna para agrupar. Use Departamento, Cidade ou Estado." if pessoas else
+                      "Sem grupo. Inclua Categoria, Regime ou Modalidade." if tipo == "Financeiro" else
+                      "Sem coluna para agrupar. Use Produto, Vendedor, Categoria, Cidade ou UF.")
+    if categoria in categorias:
+        filtro &= rotulos.eq(categoria)
+    else:
+        categoria = "Todas"
+
+    prioridade = ("Data da venda", "Data do pedido") if vendas else (*cenario.ADMISSAO, "Data de cadastro", "Data cadastro") if pessoas else ("Data", "Data da compra", "Data da cotação", "Data da operação", "Vencimento", "Data de vencimento")
+    data = buscar(*prioridade, "Data", "Data do lançamento", "Data lançamento", "Data da venda",
+                  "Data do pedido", "Data de cadastro", "Date")
+    if tipo in setores.DATAS:
+        data = buscar(*setores.DATAS[tipo])
+    elif data is None:
+        data = next((c for c in dados.columns if tipos.get(c) == "Data"), None)
+    meses = _meses(dados[data]) if data is not None else None
+    periodos = sorted(meses.unique().tolist()) if meses is not None else []
+    if data is None:
+        if tipo in setores.DATAS:
+            avisos.append(f"Inclua {setores.DATAS[tipo][0]} para filtrar por mês.")
+        else:
+            avisos.append("Falta a coluna de data. Não foi possível separar os registros por mês.")
+    if periodo in periodos:
+        if tipo == "Financeiro" and periodo != "Sem data" and ate in periodos and ate != "Sem data" and ate >= periodo:
+            filtro &= meses.between(periodo, ate)
+        else:
+            if tipo == "Financeiro" and ate != "Mesmo mês":
+                avisos.append("Intervalo inválido. Selecione um mês final igual ou posterior ao inicial.")
+            ate = "Mesmo mês"
+            filtro &= meses.eq(periodo)
+    else:
+        periodo, ate = "Todos", "Mesmo mês"
+
+    tabela = dados.loc[filtro]
+    if tipo == "Estoque" and data is not None and len(tabela):
+        # Posições diárias não são movimentações. Evite somar saldos de dias diferentes.
+        from scripts.motor import converter_datas
+        dias = converter_datas(tabela[data])
+        if dias.notna().any():
+            ultimo = dias.max()
+            tabela = tabela.loc[dias.eq(ultimo)]
+            avisos.append("Posição de " + ultimo.strftime("%d/%m/%Y") + ", última data válida da seleção. Datas anteriores ficam fora dos totais.")
+        else:
+            avisos.append("Sem data válida de inventário. Confira se as linhas representam a mesma posição.")
+    linhas = len(tabela)
+    if not linhas:
+        avisos.append("Nenhum registro nesta seleção. Confira os filtros ou a planilha.")
+    if meses is not None:
+        meses = meses.loc[tabela.index]
+    valores, status = None, None
+    resultado = {
+        "tipo": tipo, "periodos": periodos, "dimensoes": list(grupos), "dimensao": dimensao,
+        "categorias": categorias, "periodo": periodo, "categoria": categoria,
+        "avisos": avisos, "linhas": linhas, "ate": ate,
+    }
+    if tipo in setores.ARQUIVOS:
+        cartoes, series = setores.calcular(tipo, tabela, buscar, grupos, dimensao, meses, avisos)
+        return dict(resultado, cartoes=cartoes, series=series)
+    if tipo == "Financeiro":
+        modo = compras.identificar(buscar)
+        if modo:
+            return dict(resultado, **compras.comparar(tabela, buscar, _numeros, formatar, _rotulo, data, avisos, modo))
+        cartoes, series = financeiro.calcular(tabela, buscar, _numeros, formatar, _serie, meses,
+                                             rotulos.loc[filtro] if dimensao else None, dimensao, avisos)
+        return dict(resultado, cartoes=cartoes, series=series)
+    if pessoas:
+        if buscar("CPF", "Documento", "CPF cliente", "CPF do cliente") is not None:
+            cartoes, status = _pessoas(tabela, buscar, avisos)
+        else:
+            def contar(grupo):
+                if grupo not in grupos:
+                    return "—"
+                serie = tabela[grupos[grupo]]
+                return formatar(serie[~_vazios(serie)].map(_chave).nunique())
+            ativos = "—"
+            if "Situação" in grupos:
+                situacoes = tabela[grupos["Situação"]].map(_chave)
+                if situacoes.isin(["ativo", "ativa", "inativo", "inativa", "desligado", "desligada"]).any():
+                    ativos = formatar(situacoes.isin(["ativo", "ativa"]).sum())
+            cartoes = [("Cadastros", formatar(linhas)), ("Ativos", ativos),
+                       ("Departamentos", contar("Departamento")), ("Cargos", contar("Cargo"))]
+            avisos.append("Cada linha conta como um cadastro. Para contar ativos, use Ativo ou Ativa na coluna Situação. Sem CPF, não há validação de documentos.")
+    else:
+        if vendas:
+            campo = buscar(*cenario.TOTAL)
+        else:
+            campo = buscar("Valor", "Total", "Valor total", "Receita", "Montante", "Preço",
+                           "Faturamento", "Valor unitário")
+        if campo is None and not vendas:
+            candidatas = [c for c in dados.columns if tipos.get(c) == "Valor"
+                          and (not vendas or "unit" not in _chave(c))]
+            if len(candidatas) == 1:
+                campo = candidatas[0]
+        quantidade = buscar(*cenario.QUANTIDADE)
+        preco = buscar("Valor unitário", "Preço unitário", "Preço")
+        if campo is not None:
+            valores = _numeros(tabela[campo])
+        elif vendas and quantidade and preco:
+            valores = _total_por_item(_numeros(tabela[quantidade]), _numeros(tabela[preco]))
+            avisos.append("Sem a coluna Total, o faturamento usa quantidade × preço unitário em cada linha.")
+        else:
+            avisos.append("Falta a coluna Total. Os gráficos disponíveis mostram contagens." if vendas else
+                          "Falta a coluna Valor. Os gráficos disponíveis mostram contagens.")
+        total = _somar(valores)
+        faltantes = int(valores.isna().sum()) if valores is not None else None
+        if vendas:
+            identificador = buscar(*cenario.PEDIDO, "ID")
+            pedidos = linhas
+            if identificador is None:
+                avisos.append("Sem ID venda, cada linha conta como uma venda.")
+            else:
+                codigos = tabela[identificador].astype("string").str.strip()
+                pedidos = int(codigos[~_vazios(codigos)].nunique())
+                if pedidos != linhas:
+                    avisos.append("A quantidade conta somente IDs de venda distintos e preenchidos.")
+                sem_id = int(_vazios(codigos).sum())
+                if sem_id:
+                    avisos.append(f"Linhas sem ID de venda: {sem_id}. Seus valores entram no faturamento, "
+                                  "mas não aumentam a contagem de vendas. Confira o ticket médio.")
+            ticket = total / pedidos if pedidos and total is not None else None
+            cartoes = [("Faturamento", formatar(total, True)), ("Vendas", formatar(pedidos)),
+                       ("Ticket médio", formatar(ticket, True)), ("Sem valor", formatar(faltantes))]
+            if faltantes and faltantes == linhas:
+                avisos.append("Sem valor numérico nesta seleção. Não foi possível calcular o ticket médio.")
+            elif faltantes:
+                detalhe = "1 venda sem valor" if faltantes == 1 else f"{faltantes} vendas sem valor"
+                if pedidos == linhas:
+                    avisos.append(f"O ticket médio divide o faturamento por {pedidos} vendas, incluindo {detalhe}.")
+                else:
+                    avisos.append(f"Linhas sem valor: {faltantes}. O ticket usa os IDs distintos.")
+        else:
+            # Uma linha incompleta entra na contagem só uma vez.
+            categoria_base = grupos.get("Categoria", grupos.get("Produto"))
+            completas = "—"
+            revisar = "—"
+            if categoria_base is None:
+                avisos.append("Falta Categoria ou Produto para avaliar o preenchimento.")
+            if categoria_base is not None and meses is not None and valores is not None:
+                ok = ~_vazios(tabela[categoria_base]) & meses.ne("Sem data") & valores.notna()
+                quantidade = int(ok.sum())
+                revisar = formatar(linhas - quantidade)
+                if linhas:
+                    completas = f"{100 * quantidade / linhas:.1f}%".replace(".", ",")
+                    avisos.append(f"{quantidade} de {linhas} linhas têm categoria, data válida e valor numérico.")
+            cartoes = [("Total de linhas", formatar(linhas)), ("Soma dos valores", formatar(total)),
+                       ("Linhas completas", completas), ("A revisar", revisar)]
+    if meses is not None and meses.eq("Sem data").any():
+        sem_data = meses.eq("Sem data")
+        sem_mes = int(sem_data.sum())
+        detalhe = f"Sem data válida: {sem_mes} " + ("registro" if sem_mes == 1 else "registros")
+        if valores is not None:
+            soma = _somar(valores[sem_data])
+            if pd.notna(soma):
+                detalhe += f", com soma de {formatar(soma, vendas)}"
+        avisos.append(detalhe + ". O gráfico mensal separa esse grupo dos meses." if not pessoas
+                      else detalhe + ". Selecione Sem data para conferir esses cadastros.")
+
+    titulo = "Faturamento" if vendas and valores is not None else "Valor" if valores is not None else "Registros"
+    moeda = vendas and valores is not None
+    # A primeira dimensão segue o filtro. As demais mostram o mesmo recorte.
+    def distribuicao(nome, estilo="barras"):
+        grupo = tabela[grupos[nome]].map(_rotulo)
+        dados_serie = _serie(f"{titulo} por {nome.lower()}", grupo, valores, moeda)
+        series.append(dict(dados_serie, grafico=estilo))
+
+    if dimensao:
+        distribuicao(dimensao)
+    if status is not None:
+        series.append(dict(_serie("Situação do CPF", status), grafico="rosca"))
+    if meses is not None:
+        legenda = "Admissões" if pessoas and data == buscar(*cenario.ADMISSAO) else titulo
+        series.append(dict(_serie(f"{legenda} por mês", meses, valores, moeda, mensal=True),
+                           grafico="linha" if vendas else "colunas"))
+    if vendas or pessoas:
+        if vendas:
+            for grupo in ("Produto", "Vendedor"):
+                if grupo not in grupos:
+                    avisos.append(f"Falta {grupo} para mostrar o detalhamento por {grupo.lower()}.")
+        ordem_extra = (["Situação", "Departamento", "Cargo", "Estado", "UF", "Cidade"] if pessoas else
+                       ["Vendedor", "Produto", "Categoria", "Canal", "Região", "UF", "Estado", "Cidade", "Pagamento"])
+        for grupo in ordem_extra:
+            if grupo in grupos and grupo != dimensao:
+                distribuicao(grupo, "rosca" if grupo in ("Situação", "UF", "Estado", "Canal", "Categoria") else "barras")
+        if pessoas and status is not None:
+            repetido = buscar("CPF repetido", "Documento repetido", "CPF cliente repetido")
+            if repetido:
+                marca = tabela[repetido].map(_chave).isin(["true", "sim", "1", "verdadeiro", "1.0"])
+                series.append(_serie("Repetição de CPF", marca.map({True:"Repetido", False:"Sem marca de repetição"})))
+            campos = [buscar("Nome", "Nome completo"), buscar("CPF", "Documento"), buscar("Cidade"),
+                      buscar("Estado", "UF"), buscar("Email", "E-mail")]
+            vazios = [(str(c), float(_vazios(tabela[c]).sum())) for c in campos if c is not None]
+            if linhas and vazios:
+                series.append({"titulo":"Campos vazios", "itens": sorted(vazios, key=lambda x:-x[1]), "moeda":False})
+        if vendas and quantidade and "Produto" in grupos:
+            unidades = _numeros(tabela[quantidade])
+            series.append(_serie("Unidades por produto", tabela[grupos["Produto"]].map(_rotulo), unidades))
+    return dict(resultado, cartoes=cartoes, series=[s for s in series if s["itens"]])

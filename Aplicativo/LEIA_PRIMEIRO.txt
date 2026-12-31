@@ -1,0 +1,54 @@
+TASK AUTOMATION PROJECT    |    Windows x64
+
+PRIMEIRO USO
+Extraia o ZIP inteiro em uma pasta nova. Mantenha o executável e a pasta
+Aplicativo juntos. Abra Task automation project.exe. Não precisa instalar
+Python nem criar uma conta.
+
+Pressione Ctrl+E e escolha Excel com duas tabelas. Confira A3:D5 e use
+Usar esta área, Limpar e Relatório. O painel deve indicar R$ 19,50.
+
+ATALHOS
+F1   Texto maior, alto contraste e opção de lembrar ajustes
+F2   Informações da tela
+F3   Leitura da linha na prévia
+F4   Perfis e lotes
+F5   Importar SQLite ou PostgreSQL local
+F6   Versão atual e comparação manual de um ZIP
+F7   Seleção de área no Excel
+F8   Histórico local, salvamento e reabertura de trabalhos
+F9   Assistente local para conferir tipos, sugerir ajustes e ler indicadores
+F10  Menu de ações
+
+EXEMPLOS DA FASE 3
+Com Ctrl+E, escolha Estoque, Recursos Humanos, Comercial, Educação ou
+Logística. Clique em Limpar e Relatório. Os valores de conferência estão
+em Aplicativo/README.md. F5 aceita SQLite sem instalar servidor. PostgreSQL
+requer uma instalação local compatível. F9 não altera a origem. Confira as
+sugestões antes de aplicar e limpar.
+
+HISTÓRICO OPCIONAL
+O salvamento vem desativado. Em F8, escolha Manual, clique em Aplicar modo
+e confirme. Use Salvar cópia para guardar um trabalho. Em Automático, as
+tabelas abertas passam a ser salvas. O banco local contém dados originais,
+inclusive colunas desmarcadas. A edição 0.5.0 protege o histórico com sua
+conta do Windows. Use a mesma conta neste computador. Em F8, acesse
+Segurança e cópias para criar e conferir seu backup protegido.
+Feche versões antigas antes de migrar. Elas não abrem o banco convertido.
+Os arquivos de origem, o HTML e o Excel comuns continuam legíveis.
+Desativar o histórico mantém as cópias. Excluir cópia remove o item escolhido.
+
+ATUALIZAÇÃO
+Obtenha o ZIP para Windows x64 de uma fonte confiável. F6 compara o número
+de versão declarado. Você pode ativar em F6 a busca e a instalação pelo GitHub.
+Abertura manual. A atualização usa internet e não envia planilhas.
+Use F11 para comparar bases, corrigir e automatizar. F1 altera a paleta.
+Em RH, preencha só o que a própria pessoa informou. Confira o destino.
+O PDF, o Excel e o HTML comuns não têm senha.
+Extraia uma versão nova em outra pasta. Teste antes de remover a anterior.
+Preserve também as exportações antigas de Aplicativo/dados/saida.
+Não desative proteções do Windows para abrir o programa.
+
+Os dados são tratados localmente. Revise os avisos de limpeza.
+Não publique planilhas ou relatórios com informações privadas.
+O guia detalhado fica em Aplicativo/README.md.

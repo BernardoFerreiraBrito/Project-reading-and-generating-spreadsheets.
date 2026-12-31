@@ -1,0 +1,46 @@
+name: Relatar um problema
+description: Descreva um problema reproduzível usando os dados fictícios do projeto.
+title: "[Problema]: "
+labels: [bug]
+body:
+  - type: textarea
+    id: resumo
+    attributes:
+      label: O que aconteceu?
+      description: Conte o que você esperava e o que aconteceu.
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: Como reproduzir?
+      description: Inclua os passos usando os arquivos gerados pelo projeto.
+      placeholder: |
+        1. Gere os dados fictícios.
+        2. Abra o aplicativo.
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: edicao
+    attributes:
+      label: Versão do aplicativo e do Windows
+      description: Use F6 para ver a versão do aplicativo. Informe se abriu o ZIP portátil ou o código.
+  - type: input
+    id: python
+    attributes:
+      label: Versão do Python
+      placeholder: "Exemplo de versão do Python 3.12"
+  - type: textarea
+    id: erro
+    attributes:
+      label: Mensagem de erro
+      description: Remova caminhos pessoais ou dados privados antes de colar.
+      render: text
+  - type: checkboxes
+    id: privacidade
+    attributes:
+      label: Dados enviados
+      options:
+        - label: Confirmo que não anexei planilhas nem dados pessoais ou de clientes.
+          required: true

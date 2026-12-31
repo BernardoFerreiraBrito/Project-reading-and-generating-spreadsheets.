@@ -1,0 +1,40 @@
+# Histórico de versões
+
+## 0.5.0 · Ferramentas e acessibilidade
+
+## Ferramentas para o dia a dia
+
+| Onde | Como usar |
+|---|---|
+| **F11 · Comparar versões** | Abra a base atual, escolha a anterior e selecione uma chave única, como matrícula. Confira registros incluídos, removidos e alterados. Salve as diferenças em Excel. |
+| **F4 · Favoritar** | Salve um perfil e marque como favorito. Em F11, aplique e limpe com um clique quando os cabeçalhos e a aba forem compatíveis. |
+| **F11 · Central de inconsistências** | Depois de limpar, selecione uma ocorrência e corrija a célula na cópia. Confira o resultado antes de exportar. |
+| **F1 · Daltonismo** | Use o tema claro ou escuro em azul e âmbar. Valores, legendas, avisos em texto e tabelas complementam as cores. |
+| **Pessoas ou Recursos Humanos** | Abra Limpeza ou F11 para incluir campos autodeclarados. Use apenas as respostas da própria pessoa. |
+| **F11 · Automação por pasta** | Ative um perfil em uma pasta privada. Acompanhe as novas cópias no próprio aplicativo. |
+| **Relatório** | Personalize cartões, gráficos e cores. Salve em HTML ou PDF. |
+| **F9 · Assistente local** | Pergunte “Quantas linhas?”, “Soma de Total” ou “Campos vazios”. As contas são feitas localmente por regras. |
+| **F6 · Atualizações** | Se quiser, ative a busca e a instalação de novas versões do GitHub em pasta separada. A abertura continua manual. |
+
+
+## 0.4.0 · Proteção local · Em avaliação
+
+- Criptografia do histórico SQLite com a conta do Windows. Gravações anteriores ficam pausadas até a migração confirmada em F8.
+- Backup criptografado antes da migração. Verificação e restauração em **F8 → Segurança e cópias**.
+- Criação opcional de cópias protegidas de documentos. O Excel e o HTML convencionais continuam legíveis.
+- Pacotes separados para o código e os usuários do aplicativo portátil.
+
+**Atualização importante.** Feche as versões anteriores e preserve seus arquivos de origem. Após migrar o histórico, use a mesma conta do Windows no mesmo computador e a edição 0.4.0 ou uma versão compatível. Não conte com o backup protegido para recuperar os dados após perder o perfil ou reinstalar o Windows.
+
+## 0.3.0 · Novos painéis
+
+- Estoque, Recursos Humanos, Comercial, Educação e Logística.
+- Importação local de SQLite e PostgreSQL em F5. Sugestões locais em F9.
+
+## 0.2.1 · Relatórios
+
+- O resumo da limpeza saiu dos indicadores e do HTML. Continua na revisão e no Excel.
+
+## 0.2.0 · Histórico
+
+- Modos de salvamento, reabertura e exclusão de trabalhos em F8.

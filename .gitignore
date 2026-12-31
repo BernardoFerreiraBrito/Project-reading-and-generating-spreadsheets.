@@ -1,0 +1,89 @@
+# Ambiente e arquivos temporarios do Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.log
+
+# Configuracoes locais que podem conter segredos
+.env
+.env.*
+!.env.example
+
+# Dados ficticios gerados e arquivos exportados localmente
+/dados/entrada/*
+!/dados/entrada/README.md
+/dados/saida/*
+!/dados/saida/README.md
+~$*
+
+# Arquivos de edições anteriores
+*.pbix
+.pbi/
+Cache.abf
+# Dados e projetos locais
+/local/
+# Cópias de bases, pacotes e arquivos de desenvolvimento fora da pasta padrão
+*.xlsx
+*.xls
+*.csv
+*.pbit
+*.abf
+*.zip
+*.bak
+*.tmp
+.pytest_cache/
+
+# Arquivos temporarios comuns do Windows
+Thumbs.db
+Desktop.ini
+
+/modelos/
+/relatorios_power_bi/
+*.html
+*.tsv
+
+*.db
+*.db-*
+**/banco/
+*.sqlite
+*.sqlite3
+*-wal
+*-shm
+/dados/**/*.json
+
+# Cópias locais no repositório de distribuição
+/Aplicativo/dados/
+/Aplicativo/local/
+/Aplicativo/modelos/
+/Aplicativo/relatorios_power_bi/
+*.txt
+!requirements.txt
+!LEIA_PRIMEIRO.txt
+*.json
+*.xlsm
+*.db3
+*.sql
+*.sqlite-*
+*.sqlite3-*
+*.exe
+*.7z
+*.rar
+*.spec
+.vscode/
+build/
+dist/
+
+# Histórico, cópias e pacotes protegidos
+*.tap
+*.tapbak
+*.db.lock
+*.db-journal
+*.sqlite-journal
+*.sqlite3-journal
+*.pem
+*.pfx
+*.key
+/Release/
+/outputs/
+/work/

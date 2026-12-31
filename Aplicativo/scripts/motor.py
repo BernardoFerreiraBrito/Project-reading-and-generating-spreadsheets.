@@ -1,0 +1,674 @@
+"""Mesma limpeza e mesmo Excel para a janela e para os perfis de pasta.
+
+Este módulo não abre janelas. Recebe escolhas simples do usuário, em vez de
+depender de botões, caixas de seleção ou arquivos específicos da interface.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import os
+import re
+import math
+from datetime import datetime
+from decimal import Decimal
+from scripts.cenarios import chave
+from scripts.conferencia import verificar_excel
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import pandas as pd
+
+from scripts import series_sgs as sgs, cadastros_rh as rh
+
+
+@dataclass
+class Resultado:
+    """A prévia, a revisão e o Excel usam o mesmo resultado da limpeza."""
+    dados: pd.DataFrame
+    resumo: dict[str, int]
+    problemas: list[dict]
+    motivos: dict[tuple, list[str]]
+    excluidas: dict[object, str]
+
+
+def sugerir_tipo(nome_coluna: str) -> str:
+    """Sugere um tipo com base em palavras comuns no cabeçalho."""
+    nome = chave(nome_coluna)
+    from scripts.inclusao import identificar
+    if identificar(nome_coluna):
+        return "Texto"
+    palavras = set(re.findall(r"[a-z0-9]+", nome))
+    if (palavras & {"id", "codigo", "cod", "referencia", "sku", "matricula", "cnpj"}
+            or re.search(r" (valido|valida|repetido|repetida|origem|original)$", nome)
+            or nome.startswith(("tipo de ", "numero do documento", "numero de documento"))):
+        return "Texto"
+    if palavras & {"hora", "horario", "horas", "timestamp", "time"}:
+        return "Texto"  # Evita perder a hora ao padronizar apenas o dia.
+    if nome in {"estoque atual", "estoque", "saldo em estoque", "estoque minimo", "ponto de reposicao",
+                "nota", "media final", "nota final", "nota da prova", "saldo atual", "minimo"}:
+        return "Número"
+    if nome in {"frete", "custo medio", "custo do frete", "custo de transporte"}:
+        return "Valor"
+    if nome in {"entrega prevista", "entrega realizada", "previsao de entrega", "entrega real"}:
+        return "Data"
+    if "cpf" in palavras:
+        return "CPF"
+    if palavras & {"data", "date", "nascimento"} or nome in ("admissao", "desligamento", "vencimento"):
+        return "Data"
+    if palavras & {"quantidade", "qtd", "qtde", "quant"} or nome in {"total de itens", "total de unidades", "parcelas"}:
+        return "Número"
+    if (palavras & {"valor", "preco", "salario", "faturamento", "receita", "subtotal", "total", "remuneracao"}
+            or nome in {"custo", "custo unitario", "parcela", "prestacao", "capital", "principal", "capital inicial",
+                        "montante", "juros", "juros pagos", "juros recebidos", "entrada", "entradas", "saida",
+                        "saidas", "despesa", "despesas", "salario base"}):
+        return "Valor"
+    if palavras & {"produto", "item"}:
+        return "Produto"
+    if palavras & {"vendedor", "seller"}:
+        return "Vendedor"
+    if palavras & {"cidade", "municipio"}:
+        return "Cidade"
+    if nome in {"estado", "uf", "sigla uf"}:
+        return "Estado"
+    if palavras & {"nome", "name"}:
+        return "Nome"
+    return "Texto"
+
+
+def _cpf_numeros(valor):
+    texto = str(valor).strip()
+    if not re.fullmatch(r"[0-9.\s-]+", texto):
+        return ""
+    return re.sub("[^0-9]", "", texto)
+
+
+def validar_cpf(valor: object) -> bool:
+    """Confere os dígitos verificadores sem transformar CPF em número."""
+    digitos = _cpf_numeros(valor)
+    if len(digitos) != 11 or len(set(digitos)) == 1:
+        return False
+
+    def calcular(base: str, pesos: range) -> str:
+        soma = sum(int(digito) * peso for digito, peso in zip(base, pesos))
+        resto = soma % 11
+        return str(0 if resto < 2 else 11 - resto)
+
+    primeiro = calcular(digitos[:9], range(10, 1, -1))
+    segundo = calcular(digitos[:9] + primeiro, range(11, 1, -1))
+    return digitos[-2:] == primeiro + segundo
+
+
+def formatar_cpf(valor: object) -> str:
+    """Mantém o CPF como texto e aplica a pontuação quando há 11 dígitos."""
+    digitos = _cpf_numeros(valor)
+    if len(digitos) == 11:
+        return f"{digitos[:3]}.{digitos[3:6]}.{digitos[6:9]}-{digitos[9:]}"
+    # Guarde a informação incompleta para revisão, sem apagar letras ou pontuação.
+    return str(valor).strip()
+
+
+def converter_datas(coluna: pd.Series) -> pd.Series:
+    """Interpreta datas completas sem inventar dia/mês e sem trocar datas americanas."""
+    texto = coluna.astype("string").str.strip()
+    # O dia é o que aparece no documento, inclusive em datas com fuso horário.
+    hora = r"(?:[ T](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?"
+    base = texto.str.extract(r"^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.](?:\d{4}|\d{2})|\d{8})" + hora + r"$", expand=False)
+    base = base.str.replace(r"[-.]", "/", regex=True)
+    iso = base.str.match(r"^\d{4}/", na=False)
+    curta = base.str.match(r"^\d{1,2}/\d{1,2}/\d\d$", na=False)
+    compacto = base.str.fullmatch(r"\d{8}", na=False)
+    datas = pd.to_datetime(base.mask(iso | curta | compacto), format="%d/%m/%Y", errors="coerce")
+    for mascara, formato in ((iso, "%Y/%m/%d"), (curta, "%d/%m/%y"), (compacto, "%Y%m%d")):
+        if mascara.any():
+            datas.loc[mascara] = pd.to_datetime(base[mascara], format=formato, errors="coerce")
+    return datas
+
+
+def converter_valor(valor: object, *, coluna=None) -> float | None:
+    """Aceita agrupamentos completos de milhar e preserva decimais sem símbolo de moeda."""
+    texto = str(valor).strip().replace("\u00a0", " ")
+    moeda = "R$" in texto
+    if moeda:
+        if not re.match(r"^(?:[+-]|\()?\s*R\$", texto):
+            return None
+        texto = texto.replace("R$", "", 1).strip()
+    if texto.startswith("(") and texto.endswith(")"):
+        texto = "-" + texto[1:-1].strip()
+    texto = re.sub(r"^([+-])\s+", r"\1", texto)
+    if " " in texto:
+        if not re.fullmatch(r"[+-]?\d{1,3}(?: \d{3})+(?:[,.]\d+)?", texto):
+            return None
+        texto = texto.replace(" ", "")
+    if re.fullmatch(r"[+-]?\d{1,3}(?:\.\d{3})+,\d+", texto):
+        texto = texto.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+\.\d+", texto):
+        texto = texto.replace(",", "")
+    elif re.fullmatch(r"[+-]?\d{1,3}(?:\.\d{3})+", texto) and (moeda or texto.count(".") > 1):
+        texto = texto.replace(".", "")
+    elif re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3}){2,}", texto):
+        texto = texto.replace(",", "")
+    elif re.fullmatch(r"[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+-]?\d+)?", texto):
+        texto = texto.replace(",", ".")
+    else:
+        return None
+    numero = float(texto)
+    # A conversão para float pode perder dígitos antes mesmo de escrever o Excel.
+    # Confira a representação original, ignorando zeros finais sem significado.
+    try:
+        exato = Decimal(texto)
+    except ArithmeticError:
+        return None
+    digitos = "".join(str(d) for d in exato.as_tuple().digits).rstrip("0")
+    if (len(digitos) > 15 or not math.isfinite(numero) or
+            Decimal(str(numero)) != exato or 0 < abs(numero) < 2.2250738585072014e-308):
+        if coluna is not None:
+            raise ValueError(f"A coluna {coluna} contém um número fora da precisão segura do Excel "
+                             "(até 15 algarismos significativos). Escolha Texto para preservar os dígitos.")
+        return None
+    return numero
+
+
+def valor_vazio(valor: object) -> bool:
+    """Considera em branco tanto célula vazia quanto texto só com espaços."""
+    return pd.isna(valor) or not str(valor).strip()
+
+
+def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None) -> Resultado:
+    """Modifica apenas a cópia. As linhas são comparadas com todas as colunas."""
+    selecionadas = list(dict.fromkeys(selecionadas))
+    if not selecionadas:
+        raise ValueError("Marque pelo menos uma coluna antes de limpar.")
+    if not dados.columns.is_unique:
+        raise ValueError("Há colunas com nomes repetidos. Confira os cabeçalhos.")
+    if any(nome not in dados.columns for nome in selecionadas):
+        raise ValueError("Faltam colunas selecionadas. Confira a correspondência dos nomes.")
+
+    # As declarações não participam de correções automáticas de nomes, caixa ou categorias.
+    from scripts.inclusao import identificar
+    selecionadas = [c for c in selecionadas if not identificar(c)]
+    limpos = dados.copy(deep=True)
+    problemas, motivos, excluidas = [], {}, {}
+    origens = origens or {}
+    arquivo_padrao = Path(arquivos[0]).name if arquivos else ""
+
+    def registrar(indice, coluna, problema, valor_original):
+        # No Excel a primeira linha é o cabeçalho. A primeira linha de dados é a 2.
+        origem = origens.get(indice, {})
+        try:
+            linha = int(origem["linha"]) if "linha" in origem else int(indice) + 2
+        except (TypeError, ValueError):
+            linha = "desconhecida"
+        motivos.setdefault((indice, coluna), []).append(problema)
+        problemas.append({
+            "arquivo": origem.get("arquivo") or arquivo_padrao,
+            "linha": linha, "coluna": coluna, "problema": problema,
+            "valor_original": "" if pd.isna(valor_original) else str(valor_original),
+        })
+
+    def adicionar_status(nome, valores):
+        # Se a origem já tinha esse cabeçalho, preserve os valores que vieram
+        # dela e reserve o nome esperado pelo relatório para a análise atual.
+        if nome in dados.columns:
+            antigo = nome + "_origem"
+            while antigo in limpos.columns:
+                antigo += "_"
+            limpos[antigo] = dados.loc[limpos.index, nome]
+        limpos[nome] = valores
+
+    linhas_vazias_removidas = 0
+    duplicadas_removidas = 0
+
+    if regras.get("tirar_espacos", False):
+        for coluna in selecionadas:
+            agrupar = tipos.get(coluna) in {"Nome", "Vendedor", "Cidade", "Produto"}
+            limpos[coluna] = limpos[coluna].map(
+                lambda valor: (" ".join(valor.split()) if agrupar else valor.strip())
+                if isinstance(valor, str) else valor
+            )
+
+    if regras.get("remover_vazias", False) and not limpos.empty:
+        mascara_com_dados = limpos.apply(
+            lambda linha: any(not valor_vazio(valor) for valor in linha), axis=1
+        )
+        linhas_vazias_removidas = int((~mascara_com_dados).sum())
+        excluidas.update(dict.fromkeys(limpos.index[~mascara_com_dados], "Linha vazia"))
+        limpos = limpos.loc[mascara_com_dados].copy()
+
+    if regras.get("remover_duplicadas", False):
+        total_antes = len(limpos)
+        repetidas = limpos.duplicated()
+        excluidas.update(dict.fromkeys(limpos.index[repetidas], "Linha duplicada"))
+        limpos = limpos.loc[~repetidas].copy()
+        duplicadas_removidas = total_antes - len(limpos)
+
+    tipos_para_padronizar = {"Nome", "Produto", "Vendedor", "Cidade"}
+    if regras.get("padronizar_nomes", False):
+        for coluna in selecionadas:
+            if tipos.get(coluna) in tipos_para_padronizar:
+                limpos[coluna] = limpos[coluna].map(
+                    lambda valor: valor.strip().title() if isinstance(valor, str) else valor
+                )
+            elif tipos.get(coluna) == "Estado":
+                limpos[coluna] = limpos[coluna].map(
+                    lambda valor: valor.strip().upper() if isinstance(valor, str) else valor
+                )
+
+    usar_rh = regras.get("revisar_rh", False) and rh.aplicavel(selecionadas)
+    if usar_rh:
+        rh.ajustar(limpos, selecionadas, tipos, regras, registrar, valor_vazio, validar_cpf)
+        if regras.get("remover_duplicadas", False):
+            iguais, conflitos = rh.duplicatas_equivalentes(
+                limpos, selecionadas, tipos, regras, converter_datas, converter_valor, formatar_cpf, dados)
+            excluidas.update(dict.fromkeys(iguais, "Matrícula com todas as colunas equivalentes"))
+            limpos = limpos.drop(index=iguais)
+            duplicadas_removidas += len(iguais)
+            for i in conflitos:
+                registrar(i, "Matrícula", "Matrícula repetida com dados diferentes. Ambas as linhas foram mantidas.", "")
+
+    invalidos_cpf = 0
+    repetidos_cpf = 0
+    if regras.get("tratar_cpf", False):
+        for coluna in selecionadas:
+            if tipos.get(coluna) != "CPF":
+                continue
+            original = limpos[coluna].copy()
+            digitos = original.map(_cpf_numeros)
+            validos = original.map(lambda v: pd.NA if valor_vazio(v) else validar_cpf(v))
+            # Na revisão de RH, os inválidos vão para a aba de problemas.
+            # Só os que ficaram preenchidos podem aparecer como repetidos no painel.
+            if usar_rh:
+                digitos = digitos.where(validos.eq(True).fillna(False), "")
+            contagens = digitos[digitos.map(len).eq(11)].value_counts()
+            repetidos = digitos.map(lambda cpf: bool(contagens.get(cpf, 0) > 1) if cpf else pd.NA)
+            limpos[coluna] = original.map(
+                lambda valor: pd.NA if valor_vazio(valor) else formatar_cpf(valor)
+            )
+            adicionar_status(f"{coluna}_valido", validos)
+            adicionar_status(f"{coluna}_repetido", repetidos)
+            invalidos = validos.eq(False).fillna(False).astype(bool)
+            duplicados = repetidos.eq(True).fillna(False).astype(bool)
+            for indice in limpos.index[invalidos]:
+                registrar(
+                    indice, coluna, "CPF inválido", original.loc[indice]
+                )
+            for indice in limpos.index[duplicados]:
+                registrar(
+                    indice, coluna, "CPF repetido", original.loc[indice]
+                )
+            if usar_rh:
+                limpos.loc[invalidos, coluna] = pd.NA
+            invalidos_cpf += int(invalidos.sum())
+            repetidos_cpf += int(duplicados.sum())
+
+    datas_invalidas = 0
+    if regras.get("padronizar_datas", False):
+        for coluna in selecionadas:
+            if tipos.get(coluna) != "Data":
+                continue
+            original = limpos[coluna].copy()
+            texto = original.astype("string").str.strip()
+            preenchidos = texto.notna() & texto.ne("")
+            datas = converter_datas(texto)
+            if usar_rh and "nascimento" in chave(coluna):
+                suspeitas = datas.map(lambda v: False if pd.isna(v) else rh.nascimento_suspeito(v.date()))
+                datas = datas.mask(suspeitas)
+            resultado = texto.astype(object)
+            validas = datas.notna()
+            resultado.loc[validas] = datas.loc[validas].dt.strftime("%d/%m/%Y")
+            limpos[coluna] = resultado
+            status_data = pd.Series(pd.NA, index=limpos.index, dtype="object")
+            status_data.loc[preenchidos] = validas.loc[preenchidos]
+            adicionar_status(f"{coluna}_valida", status_data)
+            invalidas = preenchidos & ~validas
+            for indice in limpos.index[invalidas]:
+                registrar(
+                    indice, coluna, "Data impossível ou não reconhecida", original.loc[indice]
+                )
+            if usar_rh:
+                limpos.loc[invalidas, coluna] = pd.NA
+            datas_invalidas += int(invalidas.sum())
+
+    valores_invalidos = 0
+    if regras.get("converter_valores", False):
+        for coluna in selecionadas:
+            if tipos.get(coluna) not in {"Valor", "Número"}:
+                continue
+            original = limpos[coluna].copy()
+            convertidos = original.map(
+                lambda valor: None if valor_vazio(valor) else converter_valor(valor, coluna=coluna)
+            )
+            if usar_rh and chave(coluna) in {"salario", "salario base"}:
+                convertidos = pd.to_numeric(convertidos, errors="coerce").where(lambda s: s.gt(0))
+            status_valor = pd.Series(pd.NA, index=limpos.index, dtype="object")
+            # Uma coluna vazia pode continuar com o tipo texto após map().
+            preenchidos = original.map(lambda valor: not valor_vazio(valor)).astype(bool)
+            # O pandas pode converter None em NaN quando há números na coluna.
+            status_valor.loc[preenchidos] = convertidos.loc[preenchidos].notna()
+            limpos[coluna] = pd.to_numeric(convertidos, errors="coerce")
+            if tipos.get(coluna) == "Valor":
+                adicionar_status(f"{coluna}_valido", status_valor)
+            invalidas = preenchidos & convertidos.isna()
+            for indice in limpos.index[invalidas]:
+                mensagem = ("Salário inválido ou não positivo. Confira." if usar_rh and chave(coluna) in {"salario", "salario base"}
+                            else "Valor não reconhecido")
+                registrar(indice, coluna, mensagem, original.loc[indice])
+            valores_invalidos += int(invalidas.sum())
+
+    resumo = {
+        "linhas_vazias_removidas": linhas_vazias_removidas,
+        "linhas_duplicadas_removidas": duplicadas_removidas,
+        "cpfs_invalidos": invalidos_cpf,
+        "cpfs_repetidos": repetidos_cpf,
+        "datas_invalidas": datas_invalidas,
+        "valores_invalidos": valores_invalidos,
+        "problemas_registrados": len(problemas),
+    }
+    if usar_rh:
+        resumo["Revisão de RH"] = "Ativa. Confira os documentos, datas, salários e contatos na aba de problemas."
+    return Resultado(limpos, resumo, problemas, motivos, excluidas)
+
+
+def aplicar_estilo_excel(caminho, tipos, arquivos) -> None:
+    """Compatibilidade com os exemplos que já escrevem o arquivo via pandas."""
+    from openpyxl import load_workbook
+    livro = load_workbook(caminho)
+    try:
+        _formatar_livro(livro, tipos, arquivos)
+        livro.save(caminho)
+    finally:
+        livro.close()
+
+
+def _formatar_livro(livro, tipos, arquivos):
+    """Aplica o estilo direto no livro em memória, antes de gravar o Excel."""
+    from openpyxl.formatting.rule import FormulaRule
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    verde = "008F5A"
+    verde_escuro = "006B45"
+    verde_claro = "E8F5ED"
+    verde_alternado = "F5FAF7"
+    amarelo_claro = "FFF2CC"
+    vermelho_claro = "FCE4D6"
+    import sys
+    acessivel = getattr(sys.modules.get("scripts.visual"), "TEMA", "").startswith("Daltonismo")
+    if acessivel:
+        verde, verde_escuro, verde_claro, verde_alternado = "145486", "102B50", "DEEDFF", "EFF5FC"
+        amarelo_claro, vermelho_claro = "FFEDB2", "FFD383"
+    fonte_cabecalho = Font(name="Aptos", size=11, bold=True, color="FFFFFF")
+    preenchimento_verde = PatternFill("solid", fgColor=verde_claro)
+    preenchimento_alternado = PatternFill("solid", fgColor=verde_alternado)
+    preenchimento_ruim = PatternFill("solid", fgColor=vermelho_claro)
+    preenchimento_atencao = PatternFill("solid", fgColor=amarelo_claro)
+
+    def formatar_cabecalho(aba: object, linha: int) -> None:
+        """Formata uma linha de títulos com o verde do modelo enviado."""
+        aba.row_dimensions[linha].height = 28
+        for celula in aba[linha]:
+            celula.fill = PatternFill("solid", fgColor=verde)
+            celula.font = fonte_cabecalho
+            celula.alignment = Alignment(
+                horizontal="center", vertical="center", wrap_text=True
+            )
+            celula.border = Border(bottom=Side(style="medium", color=verde_escuro))
+
+    def formatar_linhas(aba: object, primeira: int, ultima: int) -> None:
+        """Cria faixas alternadas por regra do Excel, sem percorrer cada célula."""
+        if ultima < primeira or aba.max_column == 0:
+            return
+        fim_coluna = get_column_letter(aba.max_column)
+        intervalo = f"A{primeira}:{fim_coluna}{ultima}"
+        aba.conditional_formatting.add(
+            intervalo,
+            FormulaRule(
+                formula=["MOD(ROW(),2)=0"],
+                fill=preenchimento_alternado,
+            ),
+        )
+        aba.sheet_format.defaultRowHeight = 22
+
+    def ajustar_larguras(aba: object, linha_cabecalho: int = 1) -> None:
+        """Ajusta cada coluna ao conteúdo sem deixar campos enormes."""
+        limite_linhas = min(aba.max_row, linha_cabecalho + 100)
+        for indice_coluna in range(1, aba.max_column + 1):
+            letra = get_column_letter(indice_coluna)
+            maior = len(str(aba.cell(linha_cabecalho, indice_coluna).value or ""))
+            for numero_linha in range(linha_cabecalho + 1, limite_linhas + 1):
+                valor = aba.cell(numero_linha, indice_coluna).value
+                maior = max(maior, len(str(valor)) if valor is not None else 0)
+            aba.column_dimensions[letra].width = min(max(maior + 3, 12), 42)
+
+    dados = livro["Dados limpos"]
+    dados.sheet_view.showGridLines = False
+    dados.sheet_properties.tabColor = verde
+    dados.freeze_panes = "A2"
+    if dados.max_column > 0:
+        formatar_cabecalho(dados, 1)
+        dados.auto_filter.ref = dados.dimensions
+        ajustar_larguras(dados)
+
+        for indice_coluna in range(1, dados.max_column + 1):
+            celula_titulo = dados.cell(1, indice_coluna)
+            titulo = str(celula_titulo.value or "")
+            letra = get_column_letter(indice_coluna)
+            tipo = tipos.get(titulo, "")
+            if tipo == "Data":
+                # O Excel pode ordenar datas reais. Valores inválidos permanecem visíveis como texto.
+                for linha in range(2, dados.max_row + 1):
+                    celula = dados.cell(linha, indice_coluna)
+                    if isinstance(celula.value, str) and re.fullmatch(r"\d\d/\d\d/\d{4}", celula.value):
+                        try:
+                            dia = datetime.strptime(celula.value, "%d/%m/%Y")
+                        except ValueError:
+                            continue
+                        if dia.year >= 1900:
+                            celula.value = dia
+                            celula.number_format = "dd/mm/yyyy"
+            if tipo in {"Valor", "Número", "CPF"}:
+                for numero_linha in range(2, dados.max_row + 1):
+                    celula = dados.cell(numero_linha, indice_coluna)
+                    if tipo == "Valor" and isinstance(celula.value, (int, float)):
+                        # Um indicador do SGS pode ser uma taxa, um índice ou uma quantidade.
+                        if sgs.COLUNA in tipos:
+                            celula.number_format = "#,##0.00########"
+                        else:
+                            celula.number_format = '"R$" #,##0.00;[Red]-"R$" #,##0.00'
+                        celula.alignment = Alignment(horizontal="right", vertical="center")
+                    elif tipo == "Número" and isinstance(celula.value, (int, float)):
+                        celula.number_format = "#,##0.##;[Red]-#,##0.##"
+                        celula.alignment = Alignment(horizontal="right", vertical="center")
+                    elif tipo == "CPF":
+                        celula.number_format = "@"
+
+            intervalo = f"{letra}2:{letra}{max(dados.max_row, 2)}"
+            if titulo.endswith("_valido") or titulo.endswith("_valida"):
+                dados.conditional_formatting.add(
+                    intervalo,
+                    FormulaRule(
+                        formula=[f"{letra}2=TRUE"],
+                        fill=PatternFill("solid", fgColor="DEEDFF" if acessivel else "D9EAD3"),
+                        font=Font(color="0C3B70" if acessivel else "276221", bold=True),
+                    ),
+                )
+                dados.conditional_formatting.add(
+                    intervalo,
+                    FormulaRule(
+                        formula=[f"AND(ISLOGICAL({letra}2),{letra}2=FALSE)"],
+                        fill=preenchimento_ruim,
+                        font=Font(color="542D00" if acessivel else "9C0006", bold=True),
+                    ),
+                )
+            elif titulo.endswith("_repetido"):
+                dados.conditional_formatting.add(
+                    intervalo,
+                    FormulaRule(
+                        formula=[f"{letra}2=TRUE"],
+                        fill=preenchimento_atencao,
+                        font=Font(color="7F6000", bold=True),
+                    ),
+                )
+
+    formatar_linhas(dados, 2, dados.max_row)
+    resumo = livro["Resumo"]
+    resumo.sheet_view.showGridLines = False
+    resumo.sheet_properties.tabColor = "E4B63C"
+    resumo.merge_cells("A1:B1")
+    titulo_resumo = resumo["A1"]
+    titulo_resumo.value = "RESUMO DA LIMPEZA"
+    titulo_resumo.fill = PatternFill("solid", fgColor=verde_escuro)
+    titulo_resumo.font = Font(name="Aptos Display", size=17, bold=True, color="FFFFFF")
+    titulo_resumo.alignment = Alignment(vertical="center", indent=1)
+    resumo.row_dimensions[1].height = 38
+    resumo.merge_cells("A2:B2")
+    resumo["A2"] = "Arquivos de origem: " + ", ".join(arquivos)
+    resumo["A2"].fill = preenchimento_verde
+    resumo["A2"].font = Font(name="Aptos", size=10, color=verde_escuro, bold=True)
+    resumo["A2"].alignment = Alignment(vertical="center", wrap_text=True, indent=1)
+    resumo.row_dimensions[2].height = 32
+    resumo.merge_cells("A3:B3")
+    resumo["A3"] = "Confira os indicadores abaixo e investigue as ocorrências na aba seguinte."
+    resumo["A3"].font = Font(name="Aptos", size=10, italic=True, color="52645A")
+    resumo["A3"].alignment = Alignment(vertical="center", wrap_text=True, indent=1)
+    resumo.row_dimensions[3].height = 26
+    formatar_cabecalho(resumo, 4)
+    if resumo.max_row > 4:
+        formatar_linhas(resumo, 5, resumo.max_row)
+    resumo.column_dimensions["A"].width = 38
+    resumo.column_dimensions["B"].width = 56
+    resumo.freeze_panes = "A5"
+    if resumo.max_row >= 4:
+        resumo.auto_filter.ref = f"A4:B{resumo.max_row}"
+
+    problemas = livro["Linhas com problema"]
+    problemas.sheet_view.showGridLines = False
+    problemas.sheet_properties.tabColor = "D9822B"
+    problemas.freeze_panes = "A2"
+    if problemas.max_column > 0:
+        formatar_cabecalho(problemas, 1)
+        if problemas.max_row > 1:
+            formatar_linhas(problemas, 2, problemas.max_row)
+        problemas.auto_filter.ref = problemas.dimensions
+        ajustar_larguras(problemas)
+        for indice_coluna in range(1, problemas.max_column + 1):
+            nome = str(problemas.cell(1, indice_coluna).value or "")
+            if nome == "valor_original":
+                letra = get_column_letter(indice_coluna)
+                problemas.column_dimensions[letra].width = 42
+                for numero_linha in range(2, problemas.max_row + 1):
+                    problemas.cell(numero_linha, indice_coluna).alignment = Alignment(
+                        vertical="center", wrap_text=True
+                    )
+            if nome == "problema":
+                for numero_linha in range(2, problemas.max_row + 1):
+                    celula = problemas.cell(numero_linha, indice_coluna)
+                    texto = str(celula.value or "").casefold()
+                    if "inválid" in texto or "impossível" in texto:
+                        celula.fill = preenchimento_ruim
+                        celula.font = Font(name="Aptos", size=10, color="542D00" if acessivel else "9C0006", bold=True)
+                    elif "repetido" in texto:
+                        celula.fill = preenchimento_atencao
+                        celula.font = Font(name="Aptos", size=10, color="7F6000", bold=True)
+
+    livro.active = 0
+    livro.properties.creator = "Task automation project"
+
+    # Uma célula vinda do CSV pode começar com "=". O Excel deve mostrar o
+    # texto original, sem interpretá-lo como fórmula. Inclui cabeçalhos e erros.
+    for aba in livro.worksheets:
+        for linha in aba.iter_rows():
+            for celula in linha:
+                # Uma quebra do Windows (CRLF) deve ocupar só uma linha no Excel.
+                if isinstance(celula.value, str) and "\r" in celula.value:
+                    celula.value = celula.value.replace("\r\n", "\n").replace("\r", "\n")
+                if celula.data_type in {"f", "e"} and isinstance(celula.value, str):
+                    celula.data_type = "s"
+
+
+_NOMES_RESUMO = {
+    "linhas_vazias_removidas": "Linhas vazias removidas",
+    "linhas_duplicadas_removidas": "Linhas duplicadas removidas",
+    "cpfs_invalidos": "CPFs inválidos",
+    "cpfs_repetidos": "CPFs repetidos",
+    "datas_invalidas": "Datas impossíveis ou não reconhecidas",
+    "valores_invalidos": "Valores não reconhecidos",
+    "problemas_registrados": "Ocorrências registradas",
+    "colunas_tratadas": "Colunas selecionadas para tratamento",
+}
+
+
+def salvar_excel(destino, dados, resumo, problemas, tipos, arquivos,
+                 ordenacao="sem ordenação", filtro="sem filtro", substituir=False) -> None:
+    """Só publica o novo Excel depois de concluir as três abas e a formatação."""
+    destino = Path(destino)
+    if destino.suffix.casefold() != ".xlsx":
+        raise ValueError("Salve a planilha com a extensão .xlsx.")
+    if destino.is_symlink() or (destino.exists() and not substituir):
+        raise FileExistsError("O destino já existe. Escolha outro nome para a cópia.")
+
+    arquivos = [Path(nome).name for nome in arquivos]
+    itens = [
+        ("Arquivos de origem", ", ".join(arquivos)),
+        ("Linhas exportadas", len(dados)),
+        ("Colunas exportadas", len(dados.columns)),
+        ("Ordenação aplicada", ordenacao),
+        ("Filtro aplicado", filtro),
+    ]
+    itens.extend(
+        (_NOMES_RESUMO.get(chave, chave.replace("_", " ").title()), valor)
+        for chave, valor in resumo.items()
+    )
+    quadro_resumo = pd.DataFrame(itens, columns=["Indicador", "Resultado"])
+    quadro_problemas = pd.DataFrame(
+        problemas, columns=["arquivo", "linha", "coluna", "problema", "valor_original"]
+    )
+
+    # O Excel limita o tamanho das células. Interrompa antes de truncar dados.
+    for quadro in (dados, quadro_resumo, quadro_problemas):
+        if len(quadro) >= 1048576 or len(quadro.columns) > 16384:
+            raise ValueError("Esta tabela excede o limite de linhas ou colunas de uma aba do Excel.")
+        if any(len(str(nome)) > 32767 for nome in quadro.columns) or any(
+                isinstance(v, str) and len(v) > 32767 for linha in quadro.itertuples(index=False, name=None)
+                for v in linha):
+            raise ValueError("Uma célula ultrapassa 32.767 caracteres. Divida o texto antes de exportar.")
+
+    # O temporário fica na mesma unidade, permitindo uma única operação ao final.
+    # Caso haja uma falha, a versão salva anteriormente permanece intacta.
+    with TemporaryDirectory(dir=destino.parent) as pasta:
+        novo = Path(pasta) / "novo.xlsx"
+        with pd.ExcelWriter(novo, engine="openpyxl") as escritor:
+            dados.to_excel(escritor, index=False, sheet_name="Dados limpos")
+            quadro_resumo.to_excel(escritor, index=False, sheet_name="Resumo", startrow=3)
+            quadro_problemas.to_excel(escritor, index=False, sheet_name="Linhas com problema")
+            _formatar_livro(escritor.book, tipos, arquivos)
+
+        # Só a cópia conferida pode sair da pasta temporária.
+        verificar_excel(novo, dados, quadro_resumo, quadro_problemas, tipos)
+        if substituir:
+            # Só a exportação individual já confirmada pode substituir uma cópia.
+            novo.replace(destino)
+        elif os.name == "nt":
+            # No Windows, rename falha se alguém criou o destino durante a escrita.
+            novo.rename(destino)
+        else:
+            os.link(novo, destino)
+
+
+def processar(dados_renomeados, perfil, caminho_origem: Path, destino_xlsx_novo: Path) -> dict:
+    """Gera uma planilha de trabalho para um item confirmado na prévia do lote."""
+    origem = Path(caminho_origem)
+    if origem.resolve() == Path(destino_xlsx_novo).resolve():
+        raise ValueError("Escolha um destino diferente do arquivo original.")
+    arquivos = [origem.name]
+    selecionadas = perfil["selecionadas"]
+    tipos = {nome: perfil["tipos"][nome] for nome in selecionadas}
+    from scripts.leitura import origem_registro, ESTRUTURADOS
+    origens = None
+    linhas = dados_renomeados.attrs.get("linhas_fisicas", ())
+    if origem.suffix.lower() in ESTRUTURADOS or linhas:
+        tabela = dados_renomeados.attrs.get("tabela", "")
+        origens = {i: origem_registro(origem, tabela, i, linhas) for i in dados_renomeados.index}
+    resultado = limpar(dados_renomeados, tipos, selecionadas, perfil["regras"], origens, arquivos)
+    resumo = {**resultado.resumo, "colunas_tratadas": ", ".join(selecionadas)}
+    salvar_excel(destino_xlsx_novo, resultado.dados, resumo, resultado.problemas, tipos, arquivos)
+    return {"linhas": len(resultado.dados), "ocorrencias": len(resultado.problemas)}

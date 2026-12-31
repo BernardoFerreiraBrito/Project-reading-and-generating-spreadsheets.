@@ -22,42 +22,56 @@ jobs:
       run:
         shell: python
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
-      - name: Preparar ambiente de compilação
+      # O repositório termina em ponto. O Windows precisa de uma pasta sem esse sufixo.
+      - name: Obter o commit e preparar o Python
+        working-directory: ${{ runner.temp }}
         run: |
-          import subprocess, sys
-          subprocess.run([sys.executable, "-m", "pip", "install", "-r", "Aplicativo/requirements.txt", "pyinstaller>=6.12,<7"], check=True)
+          import os, subprocess, sys
+          from pathlib import Path
+          fonte = "https://github.com/" + os.environ["GITHUB_REPOSITORY"] + ".git"
+          pasta = Path("tap")
+          subprocess.run(["git", "init", str(pasta)], check=True)
+          os.chdir(pasta)
+          commit = os.environ["GITHUB_SHA"]
+          subprocess.run(["git", "fetch", "--depth=1", fonte, commit], check=True)
+          subprocess.run(["git", "checkout", "--detach", commit], check=True)
+          instalados = list(Path(os.environ["RUNNER_TOOL_CACHE"]).glob("Python/3.12.*/x64/python.exe"))
+          python = str(instalados[0]) if instalados else sys.executable
+          subprocess.run([python, "-m", "venv", "ambiente"], check=True)
+          subprocess.run(["ambiente/Scripts/python.exe", "-m", "pip", "install",
+                          "-r", "Aplicativo/requirements.txt", "pyinstaller>=6.12,<7"], check=True)
       - name: Validar dados fictícios e gerar o portátil
+        working-directory: ${{ runner.temp }}
         run: |
           from pathlib import Path
           import subprocess, sys, os, hashlib, shutil
+          os.chdir("tap")
+          python = str(Path("ambiente/Scripts/python.exe").resolve())
           os.chdir("Aplicativo")
-          sys.path.insert(0, str(Path.cwd()))
-          from scripts import gerar_portatil, versao
           for teste in ("verificar_fase5", "verificar_seguranca", "verificar_fidelidade", "verificar_indicadores"):
-              subprocess.run([sys.executable, "-X", "utf8", "scripts/"+teste+".py"], check=True)
+              subprocess.run([python, "-X", "utf8", "scripts/"+teste+".py"], check=True)
+          subprocess.run([python, "-X", "utf8", "scripts/gerar_portatil.py"], check=True)
+          sys.path.insert(0, str(Path.cwd()))
+          from scripts import versao
           destino = Path("../Release")
           destino.mkdir()
           pacote = destino / versao.PACOTE
-          shutil.copyfile(gerar_portatil.gerar(), pacote)
+          shutil.copyfile(next(Path("local").glob("Task-automation-project-*-Windows-x64_*.zip")), pacote)
           assert versao.comparar(pacote)[0] == versao.VERSAO
           with pacote.open("rb") as f:
               digest = hashlib.file_digest(f, "sha256").hexdigest()
           (destino/"SHA256.txt").write_text(digest+"  "+pacote.name+"\n", encoding="ascii")
       - name: Criar uma Release sem substituir versões anteriores
+        working-directory: ${{ runner.temp }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           from pathlib import Path
           import os, sys, subprocess
+          os.chdir("tap")
           sys.path.insert(0, str(Path("Aplicativo").resolve()))
           from scripts import versao
           tag = "v"+versao.VERSAO
           subprocess.run(["gh", "release", "create", tag, "Release/"+versao.PACOTE, "Release/SHA256.txt",
-                          "--target", os.environ["GITHUB_SHA"], "--title", versao.PRODUTO+" "+tag,
-                          "--notes", "Windows x64. Extraia o ZIP inteiro em uma pasta nova e abra Task automation project.exe. Veja as novidades em CHANGELOG.md. Aplicativo sem assinatura digital."], check=True)
+                          "--repo", os.environ["GITHUB_REPOSITORY"], "--target", os.environ["GITHUB_SHA"],
+                          "--title", versao.PRODUTO+" "+tag, "--notes", "Windows x64. Extraia o ZIP inteiro em uma pasta nova e abra Task automation project.exe. Veja as novidades em CHANGELOG.md. Aplicativo sem assinatura digital."], check=True)

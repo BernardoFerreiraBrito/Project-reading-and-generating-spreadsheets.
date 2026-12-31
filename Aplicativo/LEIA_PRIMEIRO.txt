@@ -1,3 +1,5 @@
+Task automation project 0.6.0 · BernardoFerreiraBrito · Licença MIT
+
 TASK AUTOMATION PROJECT    |    Windows x64
 
 PRIMEIRO USO
@@ -31,7 +33,7 @@ HISTÓRICO OPCIONAL
 O salvamento vem desativado. Em F8, escolha Manual, clique em Aplicar modo
 e confirme. Use Salvar cópia para guardar um trabalho. Em Automático, as
 tabelas abertas passam a ser salvas. O banco local contém dados originais,
-inclusive colunas desmarcadas. A edição 0.5.0 protege o histórico com sua
+inclusive colunas desmarcadas. A edição 0.6.0 protege o histórico com sua
 conta do Windows. Use a mesma conta neste computador. Em F8, acesse
 Segurança e cópias para criar e conferir seu backup protegido.
 Feche versões antigas antes de migrar. Elas não abrem o banco convertido.
@@ -52,3 +54,7 @@ Não desative proteções do Windows para abrir o programa.
 Os dados são tratados localmente. Revise os avisos de limpeza.
 Não publique planilhas ou relatórios com informações privadas.
 O guia detalhado fica em Aplicativo/README.md.
+
+F9   Pergunte quanto vendeu em um mês e depois peça o resultado por vendedor.
+F11  Integração com sistemas. Gere um exemplo fictício e valide os dois arquivos.
+O EXE desta edição ainda não tem assinatura de editor Windows. Veja SECURITY.md no GitHub.

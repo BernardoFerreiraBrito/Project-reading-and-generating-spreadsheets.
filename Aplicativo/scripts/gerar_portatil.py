@@ -97,6 +97,18 @@ def compilar(temporario: Path, arquivos: list[Path]) -> Path:
     for arquivo in arquivos:
         if arquivo.parent == RAIZ / "recursos":
             comando.extend(["--add-data", f"{arquivo}:recursos"])
+    # Metadados públicos do executável. A assinatura de editor é uma etapa separada.
+    numero = (*versao.numero(versao.VERSAO), 0)
+    campos = {"FileDescription":NOME, "ProductName":NOME, "OriginalFilename":NOME+".exe",
+              "FileVersion":versao.VERSAO, "ProductVersion":versao.VERSAO,
+              "CompanyName":"BernardoFerreiraBrito", "LegalCopyright":"Copyright (c) 2026 BernardoFerreiraBrito"}
+    itens = ",".join(f"StringStruct({chave!r}, {valor!r})" for chave,valor in campos.items())
+    recurso = temporario / "versao.txt"
+    recurso.write_text(f"VSVersionInfo(ffi=FixedFileInfo(filevers={numero!r},prodvers={numero!r},"
+                       f"mask=63,flags=0,OS=262148,fileType=1,subtype=0,date=(0,0)),"
+                       f"kids=[StringFileInfo([StringTable('041604B0',[{itens}])]),"
+                       f"VarFileInfo([VarStruct('Translation',[1046,1200])])])",encoding="utf-8")
+    comando.extend(["--version-file",str(recurso)])
     comando.append(str(RAIZ / "app.py"))
     subprocess.run(comando, check=True, env=ambiente)
     return destino / NOME
@@ -121,6 +133,8 @@ def gerar() -> Path:
         for nome in ("dados/entrada", "dados/saida"):
             (interno / nome).mkdir(parents=True, exist_ok=True)
         incluir_licencas(interno / "licencas")
+        pasta_codigo = RAIZ if (RAIZ / "LICENSE").is_file() else RAIZ.parent
+        shutil.copyfile(pasta_codigo / "LICENSE", produto / "LICENSE")
         versao.identificar(produto)
 
         if not (produto / f"{NOME}.exe").is_file() or not (interno / "recursos/marca.png").is_file():

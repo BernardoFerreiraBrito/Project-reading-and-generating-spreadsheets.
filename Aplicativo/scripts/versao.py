@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 from zipfile import BadZipFile, ZipFile
 
-VERSAO = "0.5.0"
+VERSAO = "0.6.0"
 PRODUTO = "Task automation project"
 SISTEMA = "Windows x64"
 MANIFESTO = "Aplicativo/versao.json"
@@ -60,7 +60,7 @@ def comparar(caminho):
 
 
 def abrir(pai):
-    """O primeiro acesso funciona mesmo sem conexão, conta ou repositório publicado."""
+    """Exibe a versão, autoria e opções de atualização."""
     from tkinter import filedialog, messagebox
     import customtkinter as ctk
     from scripts import visual as ui
@@ -75,6 +75,8 @@ def abrir(pai):
     informacao.pack(fill="both", expand=True, padx=20)
     from scripts.atualizar import controles
     controles(pai, janela, informacao)
+    ui.texto(informacao, "Projeto de BernardoFerreiraBrito   ·   Licença MIT", 13, ui.CIANO, True).pack(
+        anchor="w", padx=14, pady=8)
     passos = [
         ("1    Obtenha o ZIP portátil", "Quando houver uma nova versão, procure o pacote Windows x64 em Releases no GitHub do projeto. Baixe apenas de uma origem de confiança."),
         ("2    Confira a versão", "Use Comparar ZIP para ler a versão declarada no arquivo. A comparação é local e não verifica a autoria nem instala programas."),

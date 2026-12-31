@@ -12,7 +12,7 @@ import pandas as pd
 from openpyxl import load_workbook
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts import (diario, inclusao, perfis, monitor, indicadores, motor, assistente, atualizar,
+from scripts import (integracao, consultas, diario, inclusao, perfis, monitor, indicadores, motor, assistente, atualizar,
                      versao, personalizar, relatorio_html, relatorio_pdf, visual)
 
 
@@ -24,6 +24,84 @@ class Teste(unittest.TestCase):
         self.df = pd.DataFrame({"ID":["01","02","03"],"Total":["10,00","20,00",""]})
         self.tipos = {"ID":"Texto", "Total":"Valor"}
         self.perfil = perfis.criar_perfil("Loja", self.tipos, list(self.df), {"converter_valores":True}, "Vendas")
+
+    def test_conversa(self):
+        dados = self.df.assign(Cidade=["São Paulo","Curitiba","Curitiba"],
+                               Data=["01/01/2025","01/02/2025","31/02/2025"])
+        c = consultas.Conversa(dados, self.tipos, "Vendas")
+        self.assertIn("R$ 10,00",c.responder("Quanto vendi em janeiro?"))
+        self.assertIn("São Paulo", c.responder("E por cidade?"))
+        self.assertIn("100%",c.responder("Compare janeiro e fevereiro"))
+        self.assertIn("Curitiba",c.responder("Qual cidade mais faturou?"))
+        self.assertIn("R$ 20,00", c.responder("Faturamento de Curitiba"))
+        self.assertNotIn("30,00",c.responder("Faturamento do Paraná"))
+        self.assertIn("não tem registros",c.responder("Quanto vendi em dezembro?"))
+        self.assertIn("Sem data"[:3].lower(),c.responder("Faturamento por mês").lower())
+        self.assertIn("R$ 10,00",c.responder("Ticket médio"))
+        self.assertIn("dividido",c.responder("Como calculou?"))
+        c.limpar()
+        self.assertIn("primeiro",c.responder("E por mês?"))
+        self.assertIn("consulta",c.responder("Apague os registros"))
+        self.assertEqual(consultas.intencao("quantas vedas",["Vendas","Faturamento"]),"Vendas")
+
+    def test_ano_e_privacidade(self):
+        d = self.df.assign(Data=["01/01/2024","01/01/2025","01/02/2025"],Pronomes=["a","b","c"])
+        c = consultas.Conversa(d,self.tipos,"Vendas")
+        self.assertNotIn("Pronomes",c.base)
+        self.assertIn("mais de um ano",c.responder("Faturamento em janeiro"))
+        self.assertIn("20,00",c.responder("Faturamento em janeiro de 2025"))
+        self.assertIn("agrupamento",c.responder("Faturamento por CPF"))
+
+    def test_integracao_fixa(self):
+        a,b = integracao.exemplo(self.pasta/"ficticio")
+        cfg = integracao.ler_layout(b)
+        origem = a.read_bytes()
+        saida = integracao.processar(a,cfg)
+        self.assertEqual(saida["totais_centavos"]["Valor"],123455)
+        self.assertEqual(saida["registros"][0]["Conta"],"00000007")
+        self.assertEqual(saida["registros"][1]["Valor"],"-0.01")
+        self.assertEqual(saida["registros"][0]["Categoria"],"Crédito")
+        self.assertNotIn("registros",integracao.processar(a,cfg,somente_validar=True))
+        for erro in (dict(totais_centavos={"Valor":0}),dict(linhas_esperadas=4),dict(versao=2),
+                     dict(campos=[{"nome":"A","largura":0}]),dict(inventado=True)):
+            with self.assertRaises(integracao.ErroIntegracao):
+                integracao.processar(a,dict(cfg,**erro))
+        self.assertEqual(a.read_bytes(),origem)
+        for texto in (origem[1:],origem.replace(b"20260105",b"20260231"),origem.splitlines(True)[0]*2,
+                      origem.replace(b"123456",b"1a3456")):
+            a.write_bytes(texto)
+            with self.assertRaises(integracao.ErroIntegracao):
+                integracao.processar(a,cfg)
+
+    def test_integracao_arquivos(self):
+        a,b = integracao.exemplo(self.pasta/"teste")
+        saida = self.pasta/"retorno.json"
+        argumentos=["--integrar",str(a),"--layout",str(b),"--saida",str(saida)]
+        self.assertEqual(integracao.executar(argumentos),0)
+        conteudo=saida.read_bytes()
+        self.assertEqual(integracao.executar(argumentos),4)
+        self.assertEqual(saida.read_bytes(),conteudo)
+        a.write_bytes(a.read_bytes()[2:])
+        destino=self.pasta/"erro.json"
+        self.assertEqual(integracao.executar(argumentos[:-1]+[str(destino)]),2)
+        self.assertNotIn("00000007",destino.read_text(encoding="utf8"))
+        self.assertEqual(json.loads(destino.read_bytes())["status"],"erro")
+
+    def test_integracao_api(self):
+        origem=self.df.copy()
+        cfg=dict(versao=1,renomear={"Total":"Valor"},chave=["ID"],tipos={"Valor":"Valor"},
+                 regras={"converter_valores":True})
+        r=integracao.processar(origem,cfg)
+        self.assertEqual(r["registros"][0]["Valor"],10)
+        self.assertIsNone(r["registros"][2]["Valor"])
+        pd.testing.assert_frame_equal(origem,self.df)
+        origem.loc[0,"Total"]="inválido"
+        self.assertEqual(integracao.processar(origem,cfg)["status"],"revisar")
+        csv=self.pasta/"arquivo.csv"
+        self.df.to_csv(csv,sep=";",index=False)
+        self.assertEqual(integracao.processar(csv,dict(cfg,separador=";")),r)
+        with self.assertRaises(integracao.ErroIntegracao):
+            integracao.processar(self.df,dict(cfg,renomear={"Total":"ID"}))
 
     def test_comparar(self):
         x = pd.DataFrame({"ID":["03","04","02"],"Total":["","4","5"],"Grupo":["","",""]})

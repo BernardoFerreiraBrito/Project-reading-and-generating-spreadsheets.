@@ -316,7 +316,8 @@ def abrir(app):
 
 
 def opcoes_extras(app, opcao):
-    from scripts import inclusao, monitor
+    from scripts import inclusao, monitor, integracao
+    opcao("Integração com sistemas", "Leia arquivos de largura fixa ou gere um exemplo de layout JSON.", integracao.abrir)
     ativo = getattr(app, "worker_monitor", None)
     opcao("Automação por pasta" + ("   ·   ativa" if ativo and ativo.is_alive() else ""),
           "Inicie ou pare a limpeza de arquivos novos com um perfil salvo.", monitor.abrir)

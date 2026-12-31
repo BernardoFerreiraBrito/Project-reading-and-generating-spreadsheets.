@@ -1,8 +1,18 @@
 # Task automation project
 
+**Criação e desenvolvimento · [BernardoFerreiraBrito](https://github.com/BernardoFerreiraBrito)**
+
 Aplicativo local para conferir Excel, CSV, TSV, TXT, JSON e bancos locais, corrigir dados e entender os resultados em nove modelos de painel. A ideia é ajudar quem trabalha com cadastros, compras ou vendas a tomar decisões sem montar gráficos do zero.
 
-## Versão 0.5.0 para Windows x64
+## O que experimentar nesta edição
+
+1. **F9 · Assistente local**. Depois de limpar vendas com data e vendedor, pergunte “Quanto vendi em janeiro?” e, em seguida, “E por vendedor?”. Para comparar períodos, use “Compare janeiro e fevereiro”. Se houver vários anos, indique o ano. Pergunte “Como calculou?” para conferir a conta. Limpe a conversa para começar de novo.
+2. **F11 → Integração com sistemas → Gerar exemplo fictício**. Escolha uma pasta privada. Em **Selecionar dados e layout**, abra primeiro movimentos.txt e depois layout.json. Confira duas linhas, a conta 00000007 e o saldo de R$ 1.234,55. O primeiro movimento vale R$ 1.234,56 e o segundo desconta um centavo.
+3. **F6** mostra a edição e a autoria. Use a opção de atualização se quiser consultar o GitHub. A leitura, o assistente e a integração funcionam no computador.
+
+O assistente reconhece frases curtas, usa exemplos fictícios e consulta os indicadores disponíveis. A comparação usa os valores exibidos no painel. Confira o período da resposta. A conversa é temporária e não aciona alterações nos dados. A interpretação tem limites de vocabulário e de filtros.
+
+## Versão 0.6.0 para Windows x64
 
 Use **F1** para alto contraste, letras maiores e a opção de lembrar ajustes neste computador. **F2** descreve a etapa, **F3** lê a linha da prévia e **F10** abre o menu de ações. O funcionamento com leitores de tela externos precisa de validação adicional.
 
@@ -26,7 +36,7 @@ Use **F1** para alto contraste, letras maiores e a opção de lembrar ajustes ne
 - A central trabalha com os avisos da última limpeza. A edição afeta a cópia em memória. É possível desfazer enquanto a central estiver aberta. Depois de editar, refaça filtros e ordenação. A origem em disco permanece intacta.
 - A automação considera os arquivos novos ou modificados na pasta escolhida, sem subpastas. A cada quatro segundos confere tamanho e data. Aguarda duas observações iguais. Só processa o formato esperado pelo perfil. Feche os arquivos antes de copiá-los. Evite bancos em uso e pastas sincronizadas. Um item sinalizado precisa de revisão manual ou de uma nova gravação para entrar na fila. O monitor encerra com a sessão.
 - As escolhas de painel duram até fechar o aplicativo. O PDF organiza os grupos em barras e tabelas para impressão. Rótulos extensos podem ser abreviados. Use o Excel para consultar os registros completos. O assistente calcula com a seleção atual, antes dos filtros temporários do painel. Ele não executa comandos, SQL ou código digitado.
-- F6 usa a API pública do repositório BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets. e exige a versão estável, nome e endereço esperados e o SHA-256 publicado pelo GitHub. Os arquivos ficam em %LOCALAPPDATA%\Task automation project\atualizacoes. Essa verificação não comprova autoria. Não há assinatura digital. Fora dessa opção, não é preciso acessar o GitHub para tratar planilhas.
+- F6 usa a API pública do repositório BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets. e exige a versão estável, nome e endereço esperados e o SHA-256 publicado pelo GitHub. Os arquivos ficam em %LOCALAPPDATA%\Task automation project\atualizacoes. O atualizador confere a integridade do ZIP. A verificação da prova de origem é separada. O EXE desta edição ainda não tem assinatura de editor para Windows. Fora dessa opção, não é preciso acessar o GitHub para tratar planilhas.
 
 ### Autodeclaração em Pessoas e RH
 
@@ -67,7 +77,7 @@ O seletor trabalha com uma tabela por vez. Não recebe comandos SQL livres nem p
 
 ### F9 · Assistente local
 
-Abra uma tabela e pressione **F9**. O modelo de aprendizado de máquina usa os três vizinhos mais próximos entre exemplos fictícios de formatos. Ele sugere Data, CPF, Valor ou Número quando uma coluna de texto se parece com um tipo conhecido. Os dados da planilha não são usados para treinar o modelo nem enviados para um serviço de IA. O assistente não é um chatbot.
+Abra uma tabela e pressione **F9**. O modelo de aprendizado de máquina usa os três vizinhos mais próximos entre exemplos fictícios de formatos. Ele sugere Data, CPF, Valor ou Número quando uma coluna de texto se parece com um tipo conhecido. Os dados da planilha não são usados para treinar o modelo nem enviados para um serviço de IA. As respostas usam exemplos locais e cálculos programados, com contexto curto entre perguntas.
 
 A detecção lê até 200 linhas distribuídas pela tabela original, somente das colunas marcadas. Os avisos de campos vazios, valores extremos, formatos incompatíveis e duplicatas usam regras complementares. Valores extremos não são removidos. Confira cada sugestão, marque apenas as que quiser e use **Aplicar opções marcadas**. O programa volta à prévia. Use **Limpar** para calcular o resultado. Confira o antes e depois.
 
@@ -98,7 +108,7 @@ O modo escolhido vale para as próximas execuções na mesma conta do Windows. A
 
 ### Proteção do histórico e recuperação
 
-O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.5.0 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
+O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.6.0 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
 
 **Ao atualizar da versão 0.3.0 ou anterior**, feche as edições antigas e abra a versão nova. Se o banco já estava protegido, o F8 exibe o estado. Se aparecer **Proteger histórico**, o programa pausa novas gravações até você confirmar. A migração verifica o banco, cria uma cópia criptografada Antes_da_migracao com extensão .tapbak, abre e compara a cópia com o original e substitui o banco. O modo anterior é preservado. As versões antigas não abrem o histórico convertido.
 
@@ -245,3 +255,71 @@ Abra a pasta Aplicativo, selecione o interpretador Python 3.12, execute scripts/
 - scripts/preparar_publicacao.py gera um ZIP do código a partir de uma lista de arquivos. Revise-o antes de publicar. O executável, as planilhas e os relatórios individuais ficam fora do código para publicação.
 
 Veja [o plano de importações e validação](docs/EVOLUCAO.md).
+
+
+## Integrar com outros sistemas
+
+Um sistema pode exportar um arquivo, chamar o aplicativo como processo local e ler a resposta JSON em UTF-8. Não precisa abrir uma janela, expor uma porta ou gravar no histórico. Para testar, coloque este script na pasta do exemplo de F11 e ajuste o caminho do executável. Escolha um nome de saída novo em cada execução.
+
+~~~python
+from pathlib import Path
+import json
+import subprocess
+
+pasta = Path(__file__).resolve().parent
+programa = pasta.parent / "Task automation project.exe"  # Ajuste para sua instalação.
+saida = pasta / "conferencia.json"
+# A lista de argumentos também funciona quando há espaços no caminho.
+processo = subprocess.run([
+    str(programa), "--integrar", str(pasta / "movimentos.txt"),
+    "--layout", str(pasta / "layout.json"), "--saida", str(saida),
+    "--somente-validar"
+])
+if processo.returncode == 4:
+    raise RuntimeError("Escolha outro caminho de saída, com permissão de escrita.")
+if not saida.exists():
+    raise RuntimeError("Confira os argumentos e a instalação.")
+retorno = json.loads(saida.read_text(encoding="utf-8"))
+if processo.returncode != 0 or retorno.get("status") != "ok":
+    raise RuntimeError(retorno.get("mensagem", "Revise os alertas antes de prosseguir."))
+print(retorno["entrada"], retorno["totais_centavos"])  # 2 e 123455 centavos
+~~~
+
+Remova **--somente-validar** apenas se precisar de registros. A saída é legível e pode conter dados pessoais. Use uma pasta de acesso restrito e descarte o arquivo ao final da tarefa. O modo de validação ainda traz cabeçalhos, totais e alertas. Mantenha essas informações protegidas. Pela janela F11, vale a configuração de histórico do F8 e as regras selecionadas na interface.
+
+| Código do processo | Como tratar |
+|---|---|
+| 0 | A operação passou pelos controles configurados. Confira se o layout corresponde ao sistema de origem. |
+| 2 | Erro de dados, layout ou argumentos. Argumentos inválidos podem deixar a saída ausente. |
+| 3 | A limpeza encontrou alertas. Revise as linhas e colunas indicadas. |
+| 4 | Falha ao gravar ou caminho já ocupado. Nunca use um retorno anterior. |
+
+### Chamar de outro projeto Python
+
+Com a pasta Aplicativo no caminho de módulos e as dependências instaladas, use um caminho de arquivo ou um DataFrame. O resultado fica em memória.
+
+~~~python
+from scripts.integracao import processar, ErroIntegracao
+
+layout = {
+    "versao": 1, "separador": ";", "renomear": {"COD": "Conta"},
+    "chave": ["Conta"], "obrigatorias": ["Total"],
+    "tipos": {"Conta": "Texto", "Total": "Valor"},
+    "regras": {"tirar_espacos": True, "converter_valores": True}
+}
+try:
+    resultado = processar("extrato.csv", layout, somente_validar=True)
+    print(resultado["status"], resultado["entrada"], resultado["saida"])
+except ErroIntegracao as erro:
+    print(erro)
+~~~
+
+### Layout JSON v1
+
+- Para Excel, texto delimitado, JSON ou SQLite use o leitor do aplicativo. Informe **aba** para escolher uma aba ou tabela e **separador** apenas em textos delimitados. Sem regras, a API lê e valida. Com regras, informe **tipos** para todas as colunas que deseja tratar. Veja as opções em **scripts/perfis.py**.
+- **renomear** é aplicado antes dos controles. **obrigatorias** exige valores preenchidos e **chave** exige uma combinação única e preenchida. **linhas_esperadas** confere a contagem. Os controles também rodam após a limpeza.
+- Para arquivos posicionais use o layout gerado pelo F11. Cada item de **campos** tem **nome**, **largura** em bytes e **formato** opcional entre texto, aaaammdd, ddmmaaaa e centavos. Uma linha por registro, sem cabeçalho. Há suporte a cp1252, latin-1, ascii e utf-8. Campos de texto preservam zeros à esquerda. Campos em centavos recebem inteiros com sinal opcional e retornam texto decimal exato. **totais_centavos** confere a soma inteira antes da entrega.
+- O retorno v1 contém status, entrada, saída (chave **saida**), colunas, totais_centavos, alertas e, se solicitado, registros. Em caso de erro de leitura, consulte **mensagem**.
+- Este exemplo não realiza pagamentos, não acessa contas e não certifica compatibilidade com CNAB ou qualquer banco. Defina e teste o layout de cada origem com dados fictícios. Arquivos com vários tipos de registro, cabeçalhos e rodapés precisam de um adaptador próprio.
+
+O código original usa a licença MIT. O arquivo LICENSE acompanha a edição portátil.

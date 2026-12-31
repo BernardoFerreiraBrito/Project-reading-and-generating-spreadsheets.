@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.6.0 · Consultas e integração local
+
+- F9 passa a reconhecer o contexto de uma pergunta anterior, comparar meses e detalhar indicadores por grupo.
+- F11 oferece leitura por layout v1, exemplos fictícios e conferência de totais. Também há uma API Python e execução sem janela com retorno JSON.
+- Crédito de BernardoFerreiraBrito em F6, no executável e na licença MIT do código original.
+- A publicação automática inclui uma prova de origem do GitHub para o ZIP e o executável. A assinatura de editor Windows ainda depende de aprovação externa.
+
 ## 0.5.0 · Ferramentas e acessibilidade
 
 ## Ferramentas para o dia a dia

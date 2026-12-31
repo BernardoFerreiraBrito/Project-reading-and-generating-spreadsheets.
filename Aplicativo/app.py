@@ -18,6 +18,11 @@ from tkinter import filedialog, messagebox, ttk
 if sys.stderr is None:
     sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
+# Em modo de integração o programa não inicia janela, histórico ou atualizações.
+if __name__ == "__main__" and len(sys.argv) > 1:
+    from scripts.integracao import executar
+    sys.exit(executar(sys.argv[1:]))
+
 import customtkinter as ctk
 import pandas as pd
 

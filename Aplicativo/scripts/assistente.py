@@ -171,7 +171,8 @@ def responder(dados, tipos, pergunta, modelo="Genérico"):
         return "Vendas   " + str(dict(painel["cartoes"]).get("Vendas", "Indisponível"))
     if q in ("quantos vazios", "quantos campos vazios", "campos vazios"):
         n = sum(int(dados[c].map(valor_vazio).sum()) for c in dados)
-        return f"{n} células vazias nas {len(dados.columns)} colunas da seleção."
+        return (f"1 célula vazia nas {len(dados.columns)} colunas da seleção." if n == 1 else
+                f"{n} células vazias nas {len(dados.columns)} colunas da seleção.")
     if q in ("quantas duplicadas", "linhas duplicadas", "quantas linhas duplicadas"):
         return f"{dados.duplicated().sum()} repetições além da primeira linha idêntica."
     operacao = re.fullmatch(r"(?:(?:qual|quanto) (?:e )?(?:a |o )?)?(soma|media|menor|maior|minimo|maximo|vazios|distintos|total) (?:de |da |do |em |na |no )?(.+)", q)
@@ -220,23 +221,85 @@ def abrir(app):
                  wraplength=ui.tamanho_px(590),justify="left",anchor="w").pack(fill="x",padx=8,pady=(9,4))
     from scripts.revisao import base_painel
     base = base_painel(app) if app.dados_limpos is not None else dados
-    item("Pergunte à planilha", True)
+    from scripts.consultas import Conversa
+    from queue import SimpleQueue, Empty
+    from threading import Thread
+    conversa = Conversa(base, app.tipos_colunas, app.rotulo_tipo_relatorio.get())
+    item("Converse com a planilha", True)
     origem = "exportadas" if app.dados_exportar is not None else "limpas" if app.dados_limpos is not None else "antes da limpeza"
-    item(f"{len(base)} linhas {origem}, sem filtros temporários do painel. Cálculos locais por regras. "
-         "Experimente “Quantas linhas?”, “Campos vazios” ou “Média de Salário”.")
-    pergunta = ui.entrada(caixa, placeholder_text="Digite sua pergunta sobre os dados")
+    item(f"{len(base)} linhas {origem}. Sem filtros temporários do painel. A conversa fica somente nesta janela. "
+         "Depois de uma pergunta, tente “E por mês?” ou “Como calculou?”.")
+    pergunta = ui.entrada(caixa, placeholder_text="Pergunte sobre um indicador ou digite Ajuda")
     pergunta.nome_acessivel = "Pergunta sobre a planilha"
     pergunta.pack(fill="x", padx=8, pady=6)
     resposta = ui.texto(caixa, "", 14, ui.CIANO, True, anchor="w", justify="left", wraplength=ui.tamanho_px(570))
-    def responder_agora(*_):
-        try:
-            texto = responder(base, app.tipos_colunas, pergunta.get(), app.rotulo_tipo_relatorio.get())
-        except (KeyError, ValueError, TypeError, ArithmeticError):
-            texto = "Confira o modelo, as colunas e seus tipos. Não foi possível calcular."
-        resposta.configure(text=texto)
-    ui.botao(caixa, text="Calcular resposta", command=responder_agora).pack(anchor="w", padx=8)
+    contexto = ui.texto(caixa, "", 12, ui.SUAVE, anchor="w", justify="left", wraplength=ui.tamanho_px(565))
+    botoes = ctk.CTkFrame(caixa,fg_color="transparent")
+    botoes.pack(fill="x", padx=8, pady=4)
+    historico = []
+    consultas = []
+    ocupado = False
+
+    def responder_agora(*_, frase=None):
+        nonlocal ocupado
+        if ocupado:
+            return
+        q = frase or pergunta.get().strip()
+        if not q:
+            resposta.configure(text="Digite uma pergunta ou escolha uma sugestão.")
+            return
+        ocupado=True
+        for btn in consultas:
+            btn.configure(state="disabled")
+        pergunta.delete(0, "end")
+        fila = SimpleQueue()
+        resposta.configure(text="Conferindo os dados da seleção…")
+
+        def calcular():
+            try:
+                fila.put(conversa.responder(q))
+            except Exception:
+                fila.put("Não consegui calcular. Confira os tipos marcados e o modelo do painel.")
+
+        def exibir():
+            nonlocal ocupado
+            try:
+                texto = fila.get_nowait()
+            except Empty:
+                janela.after(90, exibir)
+                return
+            historico.insert(0, q[:300]+"\n"+texto)
+            del historico[4:]
+            resposta.configure(text=historico[0])
+            contexto.configure(text="\n\n".join(historico[1:]))
+            ocupado=False
+            for btn in consultas:
+                btn.configure(state="normal")
+        Thread(target=calcular, daemon=True).start()
+        janela.after(90, exibir)
+
+    def apagar():
+        historico.clear()
+        conversa.limpar()
+        resposta.configure(text="")
+        contexto.configure(text="")
+        pergunta.delete(0,"end")
+
+    for titulo,comando in (("Perguntar",responder_agora),("Limpar conversa",apagar)):
+        botao = ui.botao(botoes,text=titulo,command=comando,principal=not consultas)
+        botao.pack(side="left",padx=(0,8))
+        consultas.append(botao)
     pergunta.bind("<Return>", responder_agora)
     resposta.pack(fill="x", padx=8, pady=6)
+    sugestao = ctk.CTkFrame(caixa, fg_color="transparent")
+    sugestao.pack(fill="x", padx=5)
+    for i, exemplo in enumerate(conversa.sugestoes()):
+        sugestao.grid_columnconfigure(i%2,weight=1,uniform="sugestoes")
+        botao = ui.botao(sugestao, text=exemplo, command=lambda f=exemplo: responder_agora(frase=f),
+                         width=60, height=ui.tamanho_px(34))
+        botao.grid(row=i//2,column=i%2,padx=4,pady=3,sticky="ew")
+        consultas.append(botao)
+    contexto.pack(fill="x", padx=8, pady=(5,0))
     item("Leitura dos indicadores", True)
     item(interpretar(app))
     item("Sugestões para revisar",True)

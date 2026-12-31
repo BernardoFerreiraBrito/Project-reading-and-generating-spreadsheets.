@@ -14,10 +14,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publicar:
+  compilar:
     if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 25
+    outputs:
+      id: ${{ steps.preparar.outputs.id }}
+      pacote: ${{ steps.preparar.outputs.pacote }}
+      digest: ${{ steps.preparar.outputs.digest }}
+      tag: ${{ steps.preparar.outputs.tag }}
     defaults:
       run:
         shell: python
@@ -60,18 +65,174 @@ jobs:
           assert versao.comparar(pacote)[0] == versao.VERSAO
           with pacote.open("rb") as f:
               digest = hashlib.file_digest(f, "sha256").hexdigest()
-          (destino/"SHA256.txt").write_text(digest+"  "+pacote.name+"\n", encoding="ascii")
-      - name: Criar uma Release sem substituir versões anteriores
+          (destino/"SHA256.txt").write_text(digest, encoding="ascii")
+      - name: Preparar um rascunho exclusivo desta execução
+        id: preparar
         working-directory: ${{ runner.temp }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           from pathlib import Path
-          import os, sys, subprocess
+          import os, sys, json, subprocess
           os.chdir("tap")
           sys.path.insert(0, str(Path("Aplicativo").resolve()))
           from scripts import versao
+          repo = os.environ["GITHUB_REPOSITORY"]
+          commit = os.environ["GITHUB_SHA"]
           tag = "v"+versao.VERSAO
-          subprocess.run(["gh", "release", "create", tag, "Release/"+versao.PACOTE, "Release/SHA256.txt",
-                          "--repo", os.environ["GITHUB_REPOSITORY"], "--target", os.environ["GITHUB_SHA"],
-                          "--title", versao.PRODUTO+" "+tag, "--notes", "Windows x64. Extraia o ZIP inteiro em uma pasta nova e abra Task automation project.exe. Veja as novidades em CHANGELOG.md. Aplicativo sem assinatura digital."], check=True)
+          preparo = "preparo-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"]
+          def api(*args):
+              return json.loads(subprocess.check_output(["gh", "api", *args]))
+          assert not any(r["tag_name"] == tag for r in api("repos/"+repo+"/releases?per_page=100"))
+          r = api("repos/"+repo+"/releases", "-X", "POST", "-f", "tag_name="+preparo,
+                  "-f", "target_commitish="+commit, "-f", "name="+versao.PRODUTO+" "+tag, "-F", "draft=true")
+          assert r["draft"] and r["target_commitish"] == commit
+          url = r["upload_url"].split("{")[0]+"?name="+versao.PACOTE
+          item = api(url, "-X", "POST", "--input", "Release/"+versao.PACOTE, "-H", "Content-Type: application/zip")
+          digest = Path("Release/SHA256.txt").read_text(encoding="ascii")
+          assert item["state"] == "uploaded" and item["size"] == Path("Release",versao.PACOTE).stat().st_size
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf8") as f:
+              print("id="+str(r["id"]), "pacote="+versao.PACOTE, "digest="+digest, "tag="+tag, sep="\n", file=f)
+
+  publicar:
+    needs: compilar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+      attestations: write
+      id-token: write
+    timeout-minutes: 55
+    defaults:
+      run:
+        shell: python
+    env:
+      PACOTE: ${{ needs.compilar.outputs.pacote }}
+      ID_RASCUNHO: ${{ needs.compilar.outputs.id }}
+      DIGEST: ${{ needs.compilar.outputs.digest }}
+      TAG: ${{ needs.compilar.outputs.tag }}
+    steps:
+      - name: Conferir o pacote do Windows antes de assinar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          from pathlib import Path
+          import os, json, subprocess, hashlib, zipfile
+          repo = os.environ["GITHUB_REPOSITORY"]
+          base = "repos/"+repo+"/releases/"
+          r = json.loads(subprocess.check_output(["gh", "api", base+os.environ["ID_RASCUNHO"]]))
+          assert r["draft"] and r["target_commitish"] == os.environ["GITHUB_SHA"]
+          [item] = r["assets"]
+          pacote = Path(os.environ["PACOTE"])
+          assert item["name"] == pacote.name
+          with pacote.open("xb") as f:
+              subprocess.run(["gh", "api", base+"assets/"+str(item["id"]), "-H", "Accept: application/octet-stream"],
+                             stdout=f, check=True)
+          assert hashlib.sha256(pacote.read_bytes()).hexdigest() == os.environ["DIGEST"]
+          with zipfile.ZipFile(pacote) as z:
+              assert not z.testzip() and "LICENSE" in z.namelist()
+              z.extract("Task automation project.exe", "executavel")
+
+      # Ative somente após aprovação externa e configuração da política de produção.
+      - name: Isolar o executável para o serviço de assinatura
+        if: vars.SIGNPATH_ENABLED == 'true'
+        id: envio
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: executavel
+          path: executavel/Task automation project.exe
+          if-no-files-found: error
+          retention-days: 1
+      - name: Solicitar Authenticode à SignPath
+        if: vars.SIGNPATH_ENABLED == 'true'
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.envio.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: assinado
+      - name: Validar o certificado e incluir o EXE assinado no pacote
+        if: vars.SIGNPATH_ENABLED == 'true'
+        run: |
+          from pathlib import Path
+          import os, subprocess, zipfile, shutil
+          original = Path("executavel/Task automation project.exe")
+          assinado = Path("assinado")/original.name
+          assert assinado.is_file() and assinado.read_bytes() != original.read_bytes()
+          if not shutil.which("osslsigncode"):
+              subprocess.run(["sudo", "apt-get", "update"], check=True)
+              subprocess.run(["sudo", "apt-get", "install", "-y", "osslsigncode"], check=True)
+          subprocess.run(["osslsigncode", "verify", "-in", str(assinado)], check=True)
+          pacote = Path(os.environ["PACOTE"])
+          with zipfile.ZipFile(pacote) as z, zipfile.ZipFile("novo.zip", "x") as novo:
+              for i in z.infolist():
+                  novo.writestr(i, assinado.read_bytes() if i.filename == original.name else z.read(i))
+          Path("novo.zip").replace(pacote)
+          shutil.copyfile(assinado, original)
+
+      - name: Assinar a prova de origem do ZIP e do executável
+        id: prova
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: |
+            ${{ env.PACOTE }}
+            executavel/Task automation project.exe
+          create-storage-record: false
+      - name: Verificar os dois arquivos e publicar a versão estável
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROVA: ${{ steps.prova.outputs.bundle-path }}
+          ASSINAR: ${{ vars.SIGNPATH_ENABLED }}
+        run: |
+          from pathlib import Path
+          import os, subprocess, shutil, hashlib, json, zipfile
+          repo = os.environ["GITHUB_REPOSITORY"]
+          commit = os.environ["GITHUB_SHA"]
+          pacote = Path(os.environ["PACOTE"])
+          exe = Path("executavel/Task automation project.exe")
+          prova = Path("proveniencia.jsonl")
+          shutil.copyfile(os.environ["PROVA"], prova)
+          with zipfile.ZipFile(pacote) as z:
+              assert z.read(exe.name) == exe.read_bytes() and not z.testzip()
+          for alvo in (pacote, exe):
+              subprocess.run(["gh", "attestation", "verify", str(alvo), "--repo", repo, "--bundle", str(prova),
+                              "--signer-workflow", repo+"/.github/workflows/windows.yml",
+                              "--source-digest", commit], check=True)
+          digest = hashlib.sha256(pacote.read_bytes()).hexdigest()
+          soma = Path("SHA256.txt")
+          soma.write_text(digest+"  "+pacote.name+"\n", encoding="ascii")
+          def api(*args):
+              return json.loads(subprocess.check_output(["gh", "api", *args]))
+          base = "repos/"+repo+"/releases/"
+          endereco = base+os.environ["ID_RASCUNHO"]
+          r = api(endereco)
+          assert r["draft"] and r["target_commitish"] == commit
+          [item] = r["assets"]
+          assert item["name"] == pacote.name and item["digest"] == "sha256:"+os.environ["DIGEST"]
+          anexos = [soma, prova]
+          aviso = "O EXE ainda não tem certificado de editor Windows."
+          if os.environ["ASSINAR"].lower() == "true":
+              assert digest != os.environ["DIGEST"]
+              # Apenas o nosso anexo provisório, ainda no rascunho desta execução.
+              subprocess.run(["gh","api","-X","DELETE",base+"assets/"+str(item["id"])], check=True)
+              anexos.append(pacote)
+              aviso = "Executável principal assinado via SignPath."
+          else:
+              assert digest == os.environ["DIGEST"]
+          for arquivo in anexos:
+              anexo = api(r["upload_url"].split("{")[0]+"?name="+arquivo.name, "-X", "POST", "--input",
+                          str(arquivo), "-H", "Content-Type: application/octet-stream")
+              assert anexo["digest"] == "sha256:"+hashlib.sha256(arquivo.read_bytes()).hexdigest()
+          descricao = ("Windows x64 · BernardoFerreiraBrito · Licença MIT\n\n"
+                       "Extraia o ZIP completo em uma pasta nova e abra Task automation project.exe. "
+                       "Use F9 para perguntas e F11 para integração local. Veja CHANGELOG.md para as novidades.\n\n"
+                       "Prova de origem do GitHub para o ZIP e o EXE verificada antes da publicação. "+aviso+
+                       " Veja como conferir em SECURITY.md.")
+          assert api("repos/"+repo+"/commits/main")["sha"] == commit
+          final = api(endereco, "-X", "PATCH", "-F", "draft=false", "-f", "tag_name="+os.environ["TAG"],
+                      "-f", "make_latest=true", "-f", "target_commitish="+commit, "-f", "body="+descricao)
+          assert not final["draft"] and final["tag_name"] == os.environ["TAG"]
+          print(final["html_url"])

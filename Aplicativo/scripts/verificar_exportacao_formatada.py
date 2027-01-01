@@ -68,7 +68,15 @@ def verificar_estilo() -> None:
         assert aba_dados.freeze_panes == "A2"
         assert aba_dados.auto_filter.ref == "A1:E3"
         assert '"R$"' in aba_dados["B2"].number_format
-        assert len(aba_dados.conditional_formatting) >= 3
+        # A validade recebe os destaques de certo e errado. A coluna de
+        # repetição é apenas informativa, sem alerta de inconsistência.
+        regras = {
+            str(intervalo.sqref): {formula for regra in intervalo.rules for formula in regra.formula}
+            for intervalo in aba_dados.conditional_formatting
+        }
+        assert regras["D2:D3"] == {"D2=TRUE", "AND(ISLOGICAL(D2),D2=FALSE)"}
+        assert regras["A2:E3"] == {"MOD(ROW(),2)=0"}
+        assert "E2:E3" not in regras
         assert aba_resumo["A1"].value == "RESUMO DA LIMPEZA"
         assert aba_resumo.freeze_panes == "A5"
         assert aba_problemas.freeze_panes == "A2"

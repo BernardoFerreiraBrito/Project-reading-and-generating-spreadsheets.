@@ -2,6 +2,8 @@
 
 ## Versão 0.6.1 para Windows x64
 
+Enquanto o repositório for privado, a automação confere o programa e mantém o ZIP com o SHA-256 como artefato de teste durante sete dias. A publicação estável fica desativada nesse modo. O acesso pelo atualizador exige uma versão pública. O fluxo de publicação pública continua a exigir a verificação da prova de origem.
+
 Use o GitHub para dois públicos. Quem quer estudar abre o projeto na página inicial. Quem quer usar o programa baixa o aplicativo portátil em Releases.
 
 | Material local | Destino | O que fazer |

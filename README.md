@@ -7,10 +7,10 @@
 **Da planilha ao painel, direto no seu computador.**
 
 [![Edição Windows](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml/badge.svg)](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml)
-[![Versão](https://img.shields.io/badge/Windows_x64-v0.6.1-17365e?labelColor=10192e)](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./releases/tag/v0.6.1)
+[![Versão](https://img.shields.io/badge/Windows_x64-v0.6.1-17365e?labelColor=10192e)](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml)
 [![Licença](https://img.shields.io/badge/licença-MIT-584099?labelColor=10192e)](LICENSE)
 
-**[↓ Baixar para Windows x64](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./releases/download/v0.6.1/Task-automation-project-0.6.1-Windows-x64.zip)**　 · 　[Novidades](CHANGELOG.md)　 · 　[Manual](Aplicativo/README.md)　 · 　[Contribuir](CONTRIBUTING.md)
+**[↓ Última versão estável para Windows x64](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./releases/latest)**　 · 　[Novidades](CHANGELOG.md)　 · 　[Manual](Aplicativo/README.md)　 · 　[Contribuir](CONTRIBUTING.md)
 
 </div>
 
@@ -25,6 +25,9 @@ Você recebe arquivos de vários lugares, precisa fechar os números do mês e q
 </div>
 
 ## Primeiro uso
+
+> [!NOTE]
+> A edição 0.6.1 está em testes internos. Com acesso ao repositório, abra [as compilações para Windows](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml), escolha uma execução recente e baixe **Windows-para-conferencia** em **Artifacts**. Extraia o ZIP de conferência e depois o ZIP do programa. A atualização automática depende de uma versão estável acessível publicamente.
 
 1. Na [página de versões](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./releases/latest), baixe o arquivo cujo nome termina em **Windows-x64.zip**. Ele inclui o Python. Você pode usar o aplicativo sem instalar Excel ou Power BI.
 2. Extraia a pasta inteira em um local novo. Abra **Task automation project.exe** e mantenha a pasta **Aplicativo** ao lado dele.

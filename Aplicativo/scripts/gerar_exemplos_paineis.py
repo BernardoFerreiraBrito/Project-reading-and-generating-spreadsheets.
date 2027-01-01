@@ -58,6 +58,8 @@ class LimpezaSemJanela:
     """Reutiliza a limpeza do app e substitui apenas os controles da janela."""
 
     _valor_vazio = staticmethod(AplicativoPlanilhas._valor_vazio)
+    # Usa a mesma etapa final que a prévia do aplicativo, sem abrir a interface.
+    _receber_limpeza = AplicativoPlanilhas._receber_limpeza
 
     def __init__(self, planilha: pd.DataFrame, arquivo: str):
         self.dados = planilha

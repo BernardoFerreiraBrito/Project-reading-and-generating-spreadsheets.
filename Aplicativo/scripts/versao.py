@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 from zipfile import BadZipFile, ZipFile
 
+# Este arquivo aciona a validação do pacote no GitHub, inclusive dos exemplos sem janela.
 VERSAO = "0.6.4"
 PRODUTO = "Task automation project"
 SISTEMA = "Windows x64"

@@ -30,6 +30,8 @@ jobs:
       # O repositório termina em ponto. O Windows precisa de uma pasta sem esse sufixo.
       - name: Obter o commit e preparar o Python
         working-directory: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           import os, subprocess, sys
           from pathlib import Path
@@ -38,8 +40,12 @@ jobs:
           subprocess.run(["git", "init", str(pasta)], check=True)
           os.chdir(pasta)
           commit = os.environ["GITHUB_SHA"]
-          subprocess.run(["git", "fetch", "--depth=1", fonte, commit], check=True)
+          # Só este fetch usa a autorização da execução. Nenhum segredo é salvo no Git.
+          subprocess.run(["git", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
+                          "fetch", "--depth=1", fonte, commit], check=True)
+          os.environ.pop("GH_TOKEN")
           subprocess.run(["git", "checkout", "--detach", commit], check=True)
+          assert subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() == commit
           instalados = list(Path(os.environ["RUNNER_TOOL_CACHE"]).glob("Python/3.12.*/x64/python.exe"))
           python = str(instalados[0]) if instalados else sys.executable
           subprocess.run([python, "-m", "venv", "ambiente"], check=True)
@@ -53,7 +59,8 @@ jobs:
           os.chdir("tap")
           python = str(Path("ambiente/Scripts/python.exe").resolve())
           os.chdir("Aplicativo")
-          for teste in ("verificar_fase5", "verificar_seguranca", "verificar_fidelidade", "verificar_indicadores"):
+          for teste in ("verificar_fase5", "verificar_seguranca", "verificar_fidelidade", "verificar_indicadores",
+                        "verificar_cenarios", "verificar_series"):
               subprocess.run([python, "-X", "utf8", "scripts/"+teste+".py"], check=True)
           subprocess.run([python, "-X", "utf8", "scripts/gerar_portatil.py"], check=True)
           sys.path.insert(0, str(Path.cwd()))
@@ -66,6 +73,15 @@ jobs:
           with pacote.open("rb") as f:
               digest = hashlib.file_digest(f, "sha256").hexdigest()
           (destino/"SHA256.txt").write_text(digest, encoding="ascii")
+      - name: Disponibilizar a compilação para conferência interna
+        if: github.event.repository.private
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Windows-para-conferencia
+          path: ${{ runner.temp }}/tap/Release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
       - name: Preparar um rascunho exclusivo desta execução
         id: preparar
         working-directory: ${{ runner.temp }}

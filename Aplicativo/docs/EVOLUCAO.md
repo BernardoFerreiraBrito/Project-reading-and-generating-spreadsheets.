@@ -76,3 +76,14 @@ As ideias abaixo são propostas. A ordem considera a frequência de uso e o risc
 | 4 | Várias bases acumulam dados antigos. | Mostrar espaço usado, idade e lembretes de revisão de backups. | Nenhum descarte automático. Exigir confirmação para cada exclusão. |
 | 5 | Importações longas travam a janela. | Mostrar progresso e permitir cancelamento da operação. | Um cancelamento não deixa exportações incompletas nem substitui o histórico anterior. |
 | 6 | Trabalho principalmente pelo teclado. | Testar fluxos completos com Narrador e NVDA, foco visível e telas menores. | Abrir, revisar, exportar e recuperar um trabalho sem usar o mouse. |
+
+
+## Verificação da leitura
+
+No VS Code, abra scripts/verificar_cenarios.py e clique em Executar arquivo Python. O teste usa uma pasta temporária, cria 16 casos em XLSX, CSV, JSON, SQLite, TSV e TXT, confere os valores lidos, calcula os painéis e reabre o Excel. Os resultados esperados foram escritos à mão. Outros testes cobrem a seleção de áreas, a interface, o histórico e as séries SGS.
+
+Na versão 0.6.1, a conferência externa usou os exemplos de [varejo](https://github.com/anil-turan/retail-sales-excel-analysis), [pedidos](https://github.com/NojoudCodes/Dirty-Data-Practice-Customer-Orders), [cafeteria](https://github.com/shaadyalii/Dirty-Cafe-Sales-Dataset), [vendas brasileiras](https://github.com/ZiniDiegoR/Automacao-Limpeza-Dados-Python) e três [cadastros de supermercado](https://github.com/mlip-cmu/data-quality/tree/main/inventory-data). Os arquivos de terceiros ficam fora do repositório.
+
+Os sete arquivos tinham 13.926 linhas após os cabeçalhos. Foram retiradas dez linhas vazias, 36 duplicatas e um cabeçalho repetido. As 13.879 linhas restantes foram conferidas na exportação. Em 34 linhas divergentes nos cadastros, 26 não geraram alertas pela limpeza comum. Com a referência correta, o comparador encontrou as 34. Ter uma grafia plausível ou um valor positivo não garante que a informação esteja correta.
+
+As séries 433, 4390, 7836 e 7870 do [Banco Central](https://dadosabertos.bcb.gov.br/) também foram confrontadas em CSV e JSON, de janeiro a dezembro de 2024. A conferência usa o código da série e a data de cada observação. O painel mantém escalas distintas e não soma indicadores diferentes.

@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.6.1 · Conferência de dados e orientação na tela
+
+- Indicador de carregamento, tempo decorrido, bloqueio de ações simultâneas e destaque da próxima etapa.
+- Leitura de datas internacionais e números de série, identificação de cabeçalhos em inglês e tratamento de moedas.
+- Conferência de totais, lacunas, prazos e taxas. Comparação com cadastro de referência pelo F11.
+- Verificação do caminho completo de 16 exemplos em seis formatos e documentação dos limites da limpeza automática.
+
 ## 0.6.0 · Consultas e integração local
 
 - F9 passa a reconhecer o contexto de uma pergunta anterior, comparar meses e detalhar indicadores por grupo.

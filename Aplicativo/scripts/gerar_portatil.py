@@ -141,6 +141,8 @@ def gerar() -> Path:
             raise ValueError("O executável ou os ícones não foram incluídos.")
         shutil.copyfile(RAIZ / "LEIA_PRIMEIRO.txt", produto / "LEIA_PRIMEIRO.txt")
         shutil.copyfile(RAIZ / "README.md", interno / "README.md")
+        (interno / "docs").mkdir(exist_ok=True)
+        shutil.copyfile(RAIZ / "docs/visao.svg", interno / "docs/visao.svg")
         # Preserva as pastas vazias necessárias para as primeiras exportações.
         nome_zip = f"{versao.PACOTE[:-4]}_{datetime.now():%Y%m%d_%H%M%S_%f}.zip"
         zip_temporario = temporario / nome_zip

@@ -12,7 +12,7 @@ def base_painel(app):
     from scripts.inclusao import identificar
     incluir = {c for c in selecionadas if not identificar(c)}
     for coluna in selecionadas:
-        for final in ("_valido", "_valida", "_repetido"):
+        for final in ("_valido", "_valida", "_repetido", "_moeda"):
             if coluna + final not in app.colunas_escolhidas:
                 incluir.add(coluna + final)
     return dados.loc[:, [c for c in dados.columns if c in incluir]]

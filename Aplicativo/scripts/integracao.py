@@ -322,7 +322,7 @@ def abrir(app):
         try:
             cfg = ler_layout(layout)
             _exigir(isinstance(cfg,dict),"O layout deve ser um objeto JSON.")
-            df, totais = importar(arquivo,cfg)
+            df, totais = ui.processar(app, "Conferindo a integração", lambda: importar(arquivo,cfg))
             _exigir(not df.empty, "A tabela está vazia.")
             if any(abs(int(v.replace(".",""))) > 999999999999999 for k in totais for v in df[k]):
                 raise ErroIntegracao("Valor acima da precisão do Excel. Use a integração JSON em centavos.")

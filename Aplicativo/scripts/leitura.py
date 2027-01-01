@@ -4,7 +4,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
-from scripts.cenarios import TAXA, chave
+from scripts.cenarios import TAXA, chave, significado
 from scripts import delimitados, leitor_json, leitor_sqlite, blocos_excel
 
 # Um único cadastro serve ao seletor de arquivos, ao gesto de arrastar e ao lote.
@@ -110,10 +110,12 @@ def ler_excel(livro, aba, **opcoes):
     cabecalho = opcoes.get("header", 0) is None
     nomes = list(dados.iloc[0] if cabecalho else dados.columns)
     taxas = {chave(n) for n in TAXA}
-    indices = [i for i, nome in enumerate(nomes) if chave(nome) in taxas]
+    from scripts.motor import sugerir_tipo
+    indices = [i for i, nome in enumerate(nomes) if significado(nome) in taxas]
+    valores = [i for i, nome in enumerate(nomes) if sugerir_tipo(nome) == "Valor"]
     codigos = [i for i, nome in enumerate(nomes) if set(chave(nome).split()) &
                {"cpf", "cnpj", "codigo", "cep", "id", "matricula", "sku"}]
-    if indices or codigos:
+    if indices or codigos or valores:
         linhas = livro.book[aba].iter_rows(min_row=2, max_row=len(dados) + 1 - int(cabecalho))
         for i, linha in enumerate(linhas, int(cabecalho)):
             for j in codigos:
@@ -126,6 +128,11 @@ def ler_excel(livro, aba, **opcoes):
                     if (isinstance(celula.value, int) and celula.value >= 0
                             and not isinstance(celula.value, bool) and re.fullmatch(r"0{2,32}", mascara)):
                         dados.iat[i, j] = str(celula.value).zfill(len(mascara))
+            for j in valores:
+                if j < len(linha):
+                    texto = blocos_excel.moeda_excel(linha[j])
+                    if texto is not None:
+                        dados.iat[i, j] = texto
             for j in indices:
                 if j < len(linha):
                     celula = linha[j]

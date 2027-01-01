@@ -1,73 +1,108 @@
+<div align="center">
+
+<img src="Aplicativo/recursos/marca.png" width="72" alt="">
+
 # Task automation project
 
-**Criação e desenvolvimento · [BernardoFerreiraBrito](https://github.com/BernardoFerreiraBrito)**
+**Da planilha ao painel, direto no seu computador.**
 
-Um aplicativo para Windows que ajuda a entender e organizar planilhas e explorar dados de diferentes áreas. Você escolhe uma tabela, confere os tipos, limpa uma cópia e visualiza os resultados no próprio programa.
+[![Edição Windows](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml/badge.svg)](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml)
+[![Versão](https://img.shields.io/badge/Windows_x64-v0.6.1-17365e?labelColor=10192e)](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./releases/tag/v0.6.1)
+[![Licença](https://img.shields.io/badge/licença-MIT-584099?labelColor=10192e)](LICENSE)
 
-**Versão 0.6.0 · Windows x64 · Processamento local**
+**[↓ Baixar para Windows x64](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./releases/download/v0.6.1/Task-automation-project-0.6.1-Windows-x64.zip)**　 · 　[Novidades](CHANGELOG.md)　 · 　[Manual](Aplicativo/README.md)　 · 　[Contribuir](CONTRIBUTING.md)
 
-## Como começar
+</div>
 
-Procure **Task-automation-project-0.6.0-Windows-x64.zip** em [Releases](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./releases). Extraia o ZIP inteiro em uma pasta nova e abra **Task automation project.exe**. A edição portátil já inclui o Python.
+Você recebe arquivos de vários lugares, precisa fechar os números do mês e quer saber de onde veio uma diferença. O **Task automation project** permite reunir tabelas, revisar os dados e montar um painel no Windows. O arquivo original fica intacto.
 
-Para testar sem arquivos pessoais, pressione **Ctrl+E** e escolha **Excel com duas tabelas**. Selecione **A3:D5**, clique em **Usar esta área**, **Limpar** e **Relatório**. As duas vendas somam R$ 19,50. O total geral da planilha fica fora da soma.
+<img src="Aplicativo/docs/visao.svg" width="100%" alt="Exemplo ilustrativo. Selecione a tabela, confira as colunas, limpe e exporte uma cópia. Duas vendas somam R$ 19,50 no relatório.">
 
-## O que experimentar nesta edição
+<div align="center">
 
-1. **F9 · Assistente local**. Depois de limpar vendas com data e vendedor, pergunte “Quanto vendi em janeiro?” e, em seguida, “E por vendedor?”. Para comparar períodos, use “Compare janeiro e fevereiro”. Se houver vários anos, indique o ano. Pergunte “Como calculou?” para conferir a conta. Limpe a conversa para começar de novo.
-2. **F11 → Integração com sistemas → Gerar exemplo fictício**. Escolha uma pasta privada. Em **Selecionar dados e layout**, abra primeiro movimentos.txt e depois layout.json. Confira duas linhas, a conta 00000007 e o saldo de R$ 1.234,55. O primeiro movimento vale R$ 1.234,56 e o segundo desconta um centavo.
-3. **F6** mostra a edição e a autoria. Use a opção de atualização se quiser consultar o GitHub. A leitura, o assistente e a integração funcionam no computador.
+[Primeiro uso](#primeiro-uso)　 · 　[Painéis](#painéis)　 · 　[Conferência](#conferência)　 · 　[Atalhos](#atalhos)　 · 　[Privacidade](#privacidade)
 
-O assistente reconhece frases curtas, usa exemplos fictícios e consulta os indicadores disponíveis. A comparação usa os valores exibidos no painel. Confira o período da resposta. A conversa é temporária e não aciona alterações nos dados. A interpretação tem limites de vocabulário e de filtros.
+</div>
 
-Veja o [guia da integração e exemplos em Python](Aplicativo/README.md#integrar-com-outros-sistemas) e [como conferir a origem da edição](SECURITY.md#origem-do-download). O Windows pode exibir um aviso ao abrir o executável.
+## Primeiro uso
 
-## Autoria e licença
+1. Na [página de versões](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./releases/latest), baixe o arquivo cujo nome termina em **Windows-x64.zip**. Ele inclui o Python. Você pode usar o aplicativo sem instalar Excel ou Power BI.
+2. Extraia a pasta inteira em um local novo. Abra **Task automation project.exe** e mantenha a pasta **Aplicativo** ao lado dele.
+3. Pressione **Ctrl+E** e escolha **Excel com duas tabelas** para experimentar com dados fictícios.
+4. Selecione a área **A3:D5** e clique em **Usar esta área**. Confira as duas vendas na prévia e clique em **Limpar**.
+5. Clique em **Exportar** para salvar uma cópia ou em **Relatório** para ver o painel. Confira o faturamento de **R$ 19,50**. Se incluir a linha de total da planilha, você contará o mesmo valor duas vezes.
 
-O código original de BernardoFerreiraBrito usa a [licença MIT](LICENSE). Mantenha os avisos de autoria e permissão nas cópias ou partes substanciais. As dependências mantêm suas próprias licenças.
+> [!TIP]
+> Durante a leitura, o programa mostra a etapa em andamento e bloqueia uma segunda seleção. No modo iniciante, o botão da próxima etapa recebe um destaque suave. Use **F1** para ajustar a aparência e a orientação.
 
-## Ferramentas para o dia a dia
+## Painéis
 
-| Onde | Como usar |
-|---|---|
-| **F11 · Comparar versões** | Abra a base atual, escolha a anterior e selecione uma chave única, como matrícula. Confira registros incluídos, removidos e alterados. Salve as diferenças em Excel. |
-| **F4 · Favoritar** | Salve um perfil e marque como favorito. Em F11, aplique e limpe com um clique quando os cabeçalhos e a aba forem compatíveis. |
-| **F11 · Central de inconsistências** | Depois de limpar, selecione uma ocorrência e corrija a célula na cópia. Confira o resultado antes de exportar. |
-| **F1 · Daltonismo** | Use o tema claro ou escuro em azul e âmbar. Valores, legendas, avisos em texto e tabelas complementam as cores. |
-| **Pessoas ou Recursos Humanos** | Abra Limpeza ou F11 para incluir campos autodeclarados. Use apenas as respostas da própria pessoa. |
-| **F11 · Automação por pasta** | Ative um perfil em uma pasta privada. Acompanhe as novas cópias no próprio aplicativo. |
-| **Relatório** | Personalize cartões, gráficos e cores. Salve em HTML ou PDF. |
-| **F9 · Assistente local** | Pergunte “Quantas linhas?”, “Soma de Total” ou “Campos vazios”. As contas são feitas localmente por regras. |
-| **F6 · Atualizações** | Se quiser, ative a busca e a instalação de novas versões do GitHub em pasta separada. A abertura continua manual. |
+Escolha um dos nove modelos ou aproveite a sugestão feita a partir dos cabeçalhos. Confira as colunas usadas, filtre os resultados e personalize os cartões e gráficos. Para compartilhar, salve uma cópia em HTML ou PDF.
 
-## Recursos
+| Modelo | Pergunta que o painel ajuda a responder |
+|:--|:--|
+| **Financeiro** | Quanto custa parcelar a compra? Como o preço do fornecedor mudou? Quanto entrou e saiu do caixa? |
+| **Vendas** | Qual foi o faturamento por mês, produto e vendedor? Qual foi o ticket médio? |
+| **Estoque** | Quais produtos ficaram abaixo do mínimo na última posição disponível? |
+| **Recursos Humanos** | Como estão distribuídos os vínculos, departamentos e salários? |
+| **Pessoas** | Há CPFs inválidos ou repetidos entre os cadastros? |
+| **Comercial** | Quanto permanece em negociação e quantas oportunidades foram ganhas? |
+| **Educação** | Qual foi a média por turma e quantas aprovações foram registradas? |
+| **Logística** | Qual foi o custo de frete e quantas entregas chegaram no prazo? |
+| **Genérico** | Como os valores variam por data e categoria? Como evoluiu cada série do Banco Central? |
 
-| Etapa | O que você pode fazer |
-|---|---|
-| Selecionar | Ler Excel .xlsx, CSV, TXT delimitado, TSV, JSON e tabelas locais de SQLite e PostgreSQL. |
-| Conferir | Selecionar uma tabela, ver uma amostra e confirmar tipos de coluna. |
-| Limpar | Remover duplicatas e linhas vazias, tratar datas, CPFs e números. |
-| Exportar | Salvar uma cópia em Excel com resumo e ocorrências. O app confere os dados gravados. |
-| Relatório | Escolher entre nove modelos de painel e salvar uma cópia em HTML ou PDF. |
+<details>
+<summary><strong>Exemplo de compras e juros</strong></summary>
 
-Experimente com **Ctrl+E** os modelos Estoque, Recursos Humanos, Comercial, Educação e Logística. Os modelos Pessoas, Vendas, Financeiro e Genérico continuam disponíveis. Use **F5** para importar uma tabela SQL local em modo de leitura e **F9** para revisar sugestões de tipos e regras. O assistente usa um classificador local treinado com exemplos fictícios.
+Uma proposta de R$ 1.000 à vista com entrada de R$ 100 e quatro parcelas de R$ 275 custa R$ 1.200 a prazo. A diferença de R$ 200 representa um acréscimo total de 20%. Só a diferença de preço não revela a taxa mensal.
 
-Use **F1** para ajustar contraste, letras e instruções. **F6** compara a versão de um ZIP baixado por você. **F7** permite escolher uma área no Excel. **F8** abre o histórico local. **F10** abre o menu de ações.
+Para calcular um contrato, use **Capital**, **Taxa mensal**, **Meses** e **Regime**. Com R$ 1.000 a 2% por mês durante três meses, os juros simples somam R$ 60,00 e os compostos somam R$ 61,21. Confira o [guia financeiro](Aplicativo/README.md#como-o-financeiro-escolhe-o-cálculo).
 
-O **histórico local** vem desativado. Em **F8**, escolha **Manual** para salvar cópias quando quiser ou **Automático** para registrar cada tabela aberta. Clique em **Aplicar modo** e leia o aviso. É possível reabrir o trabalho sem o arquivo de origem. A edição 0.6.0 protege o histórico com a conta do Windows. Use **F8 → Segurança e cópias** para criar e verificar um backup criptografado. Preserve a mesma conta e o computador. As exportações comuns continuam legíveis. Ele pode incluir CPFs e colunas desmarcadas. Desativar o salvamento preserva as cópias existentes. Use **Excluir cópia** para removê-las.
+</details>
 
-Veja o [guia do aplicativo](Aplicativo/README.md) para conhecer o armazenamento e os testes. Confira os tipos e limites antes da limpeza. O suporte a leitores de tela externos ainda precisa de avaliação.
+## Conferência
 
-**Atualizando uma edição antiga?** Feche-a antes de migrar. A edição 0.6.0 guarda uma cópia criptografada antes da conversão. Versões anteriores não conseguem abrir o histórico protegido.
+| Entrada | O que conferir |
+|:--|:--|
+| Excel (.xlsx) | Aba, cabeçalho e intervalo. Exclua subtotais e confira o resultado das fórmulas. |
+| CSV, TSV e TXT delimitado | Separador, acentos e códigos com zeros à esquerda. |
+| JSON | Escolha a tabela de registros. Confira se os campos esperados aparecem. |
+| SQLite e PostgreSQL local | Selecione a tabela de origem. O histórico do aplicativo é separado. |
 
-## Código e participação
+A cópia em Excel reúne os dados limpos, o resumo e as linhas com problema. O painel apresenta os indicadores. Uma data impossível, uma venda sem preço e um total divergente pedem revisões diferentes. Use a **Central de inconsistências** para localizar os registros.
 
-- [Notas de atualização](CHANGELOG.md)
-- [Segurança e privacidade](SECURITY.md)
-- [Como publicar uma versão](PUBLICACAO.md)
+**Um número pode estar bem escrito e ainda estar errado.** Para procurar diferenças de cadastro, abra a tabela atual e acesse **F11 → Comparar versões → Validar com referência**. Use uma base confiável com um identificador único, como o código do produto. Confira as diferenças antes de substituir qualquer informação.
 
-- [Guia do aplicativo e testes](Aplicativo/README.md)
-- [Plano de evolução](Aplicativo/docs/EVOLUCAO.md)
-- [Como contribuir](CONTRIBUTING.md)
+[Como testamos a leitura](Aplicativo/docs/EVOLUCAO.md#verificação-da-leitura) · [Como conferir a limpeza](Aplicativo/README.md#como-conferir-a-limpeza)
 
-Use exemplos fictícios ao relatar problemas. Mantenha relatórios, planilhas de clientes e bancos de dados fora do repositório.
+## Atalhos
+
+| Tecla | O que você pode fazer |
+|:--|:--|
+| **F1** | Ajustar o modo iniciante, o contraste e os temas em azul e âmbar para daltonismo. |
+| **F4** | Salvar regras de limpeza e marcar perfis favoritos para arquivos recorrentes. |
+| **F6** | Conferir a versão e procurar atualizações do GitHub. |
+| **F8** | Ativar, consultar ou administrar o histórico local. |
+| **F9** | Perguntar “Quanto vendi em janeiro?” e depois “E por vendedor?”. O assistente usa regras locais e entende um conjunto limitado de perguntas. |
+| **F11** | Revisar inconsistências, comparar versões, automatizar uma pasta ou testar a integração com outro sistema. |
+
+## Privacidade
+
+A leitura, a limpeza e os painéis funcionam localmente. A busca de atualizações usa a internet. O histórico começa desativado e, quando habilitado, usa a proteção da conta do Windows. As exportações podem conter dados pessoais. Revise o conteúdo e o destino antes de compartilhar. Nos cadastros de RH, use apenas informações autodeclaradas.
+
+O Windows pode mostrar um aviso ao abrir o programa. A comprovação de origem disponível no GitHub e o certificado de assinatura de um executável são verificações distintas. Veja [como conferir o download](SECURITY.md#origem-do-download).
+
+## Para quem desenvolve
+
+- [Abrir o projeto no VS Code](Aplicativo/README.md#estudar-no-vs-code) e executar o código Python.
+- [Integrar com outros sistemas](Aplicativo/README.md#integrar-com-outros-sistemas) usando arquivos e um layout local.
+- [Sugerir uma melhoria ou relatar um problema](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./issues) com um exemplo fictício e o resultado esperado.
+- [Consultar a publicação](PUBLICACAO.md) e o [histórico de mudanças](CHANGELOG.md).
+
+---
+
+<div align="center">
+
+Criado e desenvolvido por **[BernardoFerreiraBrito](https://github.com/BernardoFerreiraBrito)**　 · 　[Licença MIT](LICENSE)
+
+</div>

@@ -4,6 +4,18 @@
 
 Aplicativo local para conferir Excel, CSV, TSV, TXT, JSON e bancos locais, corrigir dados e entender os resultados em nove modelos de painel. A ideia é ajudar quem trabalha com cadastros, compras ou vendas a tomar decisões sem montar gráficos do zero.
 
+![Ilustração de um exemplo de vendas, da seleção ao painel](docs/visao.svg)
+
+[Primeiros passos](#primeira-experiência) · [Importar](#como-importar) · [Limpeza](#como-conferir-a-limpeza) · [Painéis](#modelos-e-conferência-dos-números) · [Integração](#integrar-com-outros-sistemas)
+
+## Novidades da versão 0.6.1
+
+- Ao abrir ou juntar arquivos, acompanhe a etapa atual. Operações rápidas dispensam a animação. No modo iniciante, o próximo botão recebe destaque. O alto contraste mantém a indicação sem pulsar.
+- Em **Conferir**, revise as datas. Use **Data BR** para dia/mês, **Data EUA** para mês/dia e **Data Excel** para números de série do calendário de 1900. Sem indicação suficiente, o modo automático pode deixar datas para revisão. Para manter horas, escolha **Texto**.
+- Ao limpar, marque **Avisar sobre lacunas e inconsistências**. Veja no **F11** os campos sem informação, possíveis devoluções, códigos repetidos e diferenças entre quantidade × preço e total. Descontos e brindes podem explicar alguns alertas.
+- Em **F11 → Comparar versões → Validar com referência**, selecione um cadastro correto, a aba e a chave. A referência deve ter um identificador único por registro. Confira valores diferentes, códigos ausentes e duplicatas. A comparação não edita os arquivos.
+- Os modelos leem vários títulos em inglês. Confira a moeda antes de somar. O programa não consulta câmbio. Use a mesma unidade de tempo no prazo e na taxa de juros.
+
 ## O que experimentar nesta edição
 
 1. **F9 · Assistente local**. Depois de limpar vendas com data e vendedor, pergunte “Quanto vendi em janeiro?” e, em seguida, “E por vendedor?”. Para comparar períodos, use “Compare janeiro e fevereiro”. Se houver vários anos, indique o ano. Pergunte “Como calculou?” para conferir a conta. Limpe a conversa para começar de novo.
@@ -12,7 +24,7 @@ Aplicativo local para conferir Excel, CSV, TSV, TXT, JSON e bancos locais, corri
 
 O assistente reconhece frases curtas, usa exemplos fictícios e consulta os indicadores disponíveis. A comparação usa os valores exibidos no painel. Confira o período da resposta. A conversa é temporária e não aciona alterações nos dados. A interpretação tem limites de vocabulário e de filtros.
 
-## Versão 0.6.0 para Windows x64
+## Versão 0.6.1 para Windows x64
 
 Use **F1** para alto contraste, letras maiores e a opção de lembrar ajustes neste computador. **F2** descreve a etapa, **F3** lê a linha da prévia e **F10** abre o menu de ações. O funcionamento com leitores de tela externos precisa de validação adicional.
 
@@ -108,7 +120,7 @@ O modo escolhido vale para as próximas execuções na mesma conta do Windows. A
 
 ### Proteção do histórico e recuperação
 
-O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.6.0 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
+O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.6.1 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
 
 **Ao atualizar da versão 0.3.0 ou anterior**, feche as edições antigas e abra a versão nova. Se o banco já estava protegido, o F8 exibe o estado. Se aparecer **Proteger histórico**, o programa pausa novas gravações até você confirmar. A migração verifica o banco, cria uma cópia criptografada Antes_da_migracao com extensão .tapbak, abre e compara a cópia com o original e substitui o banco. O modo anterior é preservado. As versões antigas não abrem o histórico convertido.
 

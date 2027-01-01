@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 384" width="1160" height="384" role="img" aria-labelledby="titulo descricao">
+  <title id="titulo">Da planilha ao painel em cinco etapas</title>
+  <desc id="descricao">Exemplo fictício. Duas vendas de 12 reais e 7 reais e 50 centavos somam 19 reais e 50 centavos. Um subtotal foi deixado fora da seleção.</desc>
+  <defs>
+    <linearGradient id="fundo" x2="1" y2="1"><stop stop-color="#09101f"/><stop offset="1" stop-color="#182241"/></linearGradient>
+    <linearGradient id="linha"><stop stop-color="#28e3eb"/><stop offset="0.56" stop-color="#a494ff"/><stop offset="1" stop-color="#ffb260"/></linearGradient>
+    <linearGradient id="area" x2="0" y2="1"><stop stop-color="#28e3eb" stop-opacity=".32"/><stop offset="1" stop-color="#28e3eb" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect width="1160" height="384" rx="22" fill="url(#fundo)"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#f5f8ff">
+    <path d="M48 84H1112" stroke="url(#linha)" stroke-width="3"/>
+    <g font-size="20" font-weight="600">
+      <text x="48" y="58"><tspan fill="#28e3eb">01</tspan>　Selecionar</text>
+      <text x="286" y="58"><tspan fill="#74d7ff">02</tspan>　Conferir</text>
+      <text x="505" y="58"><tspan fill="#c3a9ff">03</tspan>　Limpar</text>
+      <text x="717" y="58"><tspan fill="#e1b5de">04</tspan>　Exportar</text>
+      <text x="950" y="58"><tspan fill="#ffb260">05</tspan>　Relatório</text>
+    </g>
+    <rect x="46" y="114" width="488" height="224" rx="14" fill="#141f36" stroke="#334565"/>
+    <rect x="590" y="114" width="524" height="224" rx="14" fill="#111a30" stroke="#334565"/>
+    <path d="M550 225h24m-10-10 10 10-10 10" stroke="#bba5ff" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+    <g fill="#b9c7de" font-size="15" font-weight="700" letter-spacing="2">
+      <text x="74" y="153">DADOS SELECIONADOS</text><text x="622" y="153">FATURAMENTO</text>
+    </g>
+    <rect x="414" y="131" width="95" height="32" rx="7" fill="#243755"/>
+    <text x="461" y="153" font-size="16" fill="#92eaff" text-anchor="middle">A3 : D5</text>
+    <path d="M74 178h432M74 226h432M74 274h432" stroke="#334565"/>
+    <g font-size="18"><text x="74" y="209">Venda 01</text><text x="74" y="257">Venda 02</text>
+      <g text-anchor="end" font-weight="600"><text x="504" y="209">R$ 12,00</text><text x="504" y="257">R$ 7,50</text></g>
+      <text x="74" y="312" fill="#ffca8a">Subtotal fora da seleção</text>
+    </g>
+    <text x="619" y="216" font-size="48" font-weight="700" fill="#48e4ed">R$ 19,50</text>
+    <path d="M622 242h458" stroke="#334565"/>
+    <g fill="#b9c7de" font-size="16"><text x="622" y="274">Vendas</text><text x="829" y="274">Ticket médio</text></g>
+    <g font-size="26" font-weight="600"><text x="622" y="312">2</text><text x="829" y="312">R$ 9,75</text></g>
+    <path d="M901 218V195L983 172 1070 135V218Z" fill="url(#area)"/>
+    <path d="M901 195L983 172 1070 135" stroke="#28e3eb" stroke-width="3" fill="none"/>
+    <g fill="#28e3eb"><circle cx="901" cy="195" r="5"/><circle cx="983" cy="172" r="5"/><circle cx="1070" cy="135" r="5"/></g>
+  </g>
+</svg>

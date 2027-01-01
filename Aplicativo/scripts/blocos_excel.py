@@ -9,7 +9,7 @@ from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 import pandas as pd
 
-from scripts.cenarios import chave, TAXA
+from scripts.cenarios import chave, TAXA, significado
 
 _TAXAS = {chave(taxa) for taxa in TAXA}
 _TOTAL = {"total", "total geral", "totais", "subtotal", "sub total", "soma", "grand total"}
@@ -187,14 +187,31 @@ def sugerir(caminho, aba):
     return inspecionar(caminho, aba)[0]
 
 
+def moeda_excel(celula):
+    """Só use moedas explícitas da máscara. Um símbolo $ sozinho não define o país."""
+    mascara = (celula.number_format or "").upper()
+    if not mascara or type(celula.value) not in (int, float):
+        return None
+    mascara = mascara.replace("[$", "").replace("\\", "")
+    m = re.search(r"US\$|R\$|GBP|EUR|USD|BRL|£|€|\$", mascara)
+    if m:
+        # A vírgula aqui mantém os milésimos de um preço unitário em reais.
+        valor = format(Decimal(str(celula.value)), "f").replace(".", ",")
+        return m[0] + " " + valor if m[0] in ("BRL", "R$") else m[0] + " " + valor.replace(",", ".")
+    return None
+
+
 def _texto(celula, titulo):
     valor = celula.value
     if valor is None:
         return ""
     if type(valor) in (float, int):
         mascara = celula.number_format or ""
-        if titulo in _TAXAS and "%" in mascara:
+        if significado(titulo) in _TAXAS and "%" in mascara:
             return f"{Decimal(str(valor)) * 100:f}%"
+        com_moeda = moeda_excel(celula)
+        if com_moeda is not None:
+            return com_moeda
         palavras = set(titulo.split())
         if palavras & {"cpf", "cnpj", "cep"}:
             mascara = re.sub(r'["./\s\\-]', "", mascara)

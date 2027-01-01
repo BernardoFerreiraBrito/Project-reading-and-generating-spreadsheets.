@@ -191,12 +191,27 @@ def responder(dados, tipos, pergunta, modelo="Genérico"):
         return f"{c}   /   {preenchidos.nunique()} valores diferentes, sem vazios."
     if tipos.get(c) not in {"Valor", "Número"} or set(chave(c).split()) & {"cpf","cnpj","matricula","id","telefone","cep"}:
         return "Para esse cálculo, selecione uma medida do tipo Valor ou Número."
+    unidade = False
+    if tipos.get(c) == "Valor":
+        from scripts.motor import unidades, significado
+        _, moedas = unidades(preenchidos)
+        for nome in dados:
+            if nome == c+"_moeda" or significado(nome)=="moeda":
+                for item in dados[nome].dropna().unique():
+                    t = str(item).strip().upper()
+                    if t:
+                        moedas.add({"R$":"BRL","£":"GBP","€":"EUR","US$":"USD"}.get(t,t))
+        if len(moedas)>1 or moedas-{"GBP","BRL","USD","EUR","$","CAD","AUD","CHF","JPY","MXN"}:
+            return "Separe as moedas desta coluna antes de calcular."
+        unidade = next(iter(moedas), "u.m." if significado(c)!=chave(c) else True)
+        if unidade=="BRL":
+            unidade=True
     numeros = [Decimal(str(n)) for v in preenchidos if (n := converter_valor(v)) is not None]
     if not numeros:
         return "Não encontrei números válidos nesse campo."
     valor = (min(numeros) if op in ("minimo", "menor") else max(numeros) if op in ("maior", "maximo")
              else sum(numeros)/len(numeros) if op == "media" else sum(numeros))
-    return f"{c}   /   {formatar(valor, tipos.get(c) == 'Valor')}   /   {len(numeros)} números válidos de {len(dados)} linhas."
+    return f"{c}   /   {formatar(valor, unidade)}   /   {len(numeros)} números válidos de {len(dados)} linhas."
 
 
 def abrir(app):

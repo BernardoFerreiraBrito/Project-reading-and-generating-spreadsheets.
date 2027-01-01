@@ -1,6 +1,6 @@
 # Como publicar e atualizar o Task automation project
 
-## Versão 0.6.0 para Windows x64
+## Versão 0.6.1 para Windows x64
 
 Use o GitHub para dois públicos. Quem quer estudar abre o projeto na página inicial. Quem quer usar o programa baixa o aplicativo portátil em Releases.
 
@@ -8,7 +8,7 @@ Use o GitHub para dois públicos. Quem quer estudar abre o projeto na página in
 |---|---|---|
 | Repositorio/ | Raiz do repositório | Envie o conteúdo da pasta, incluindo os arquivos ocultos. |
 | Codigo_para_GitHub.zip | Alternativa para transportar o código | Extraia e envie o conteúdo se não estiver usando a pasta Repositorio. |
-| Release/Task-automation-project-0.6.0-Windows-x64.zip | Anexo da Release v0.6.0 | Envie o ZIP inteiro, sem extrair. |
+| Release/Task-automation-project-0.6.1-Windows-x64.zip | Anexo da Release v0.6.1 | Envie o ZIP inteiro, sem extrair. |
 | Release/SHA256.txt | Segundo anexo da mesma Release | Permite verificar se o ZIP corresponde ao publicado. |
 | Kit_para_publicacao.zip | Arquivo do mantenedor | Guarde para organização. Não suba o kit inteiro. |
 
@@ -48,7 +48,7 @@ O guia do GitHub explica [como enviar arquivos](https://docs.github.com/pt/repos
 
 ## Próximas atualizações
 
-- Para uma correção pequena, considere 0.6.1. Para um conjunto de recursos, considere 0.7.0. Atualize VERSAO em scripts/versao.py, os dois guias README, este documento e o CHANGELOG. Preserve as versões anteriores.
+- Para uma correção pequena, considere 0.6.2. Para um conjunto de recursos, considere 0.7.0. Atualize VERSAO em scripts/versao.py, os dois guias README, este documento e o CHANGELOG. Preserve as versões anteriores.
 - No Windows x64, use o Python 3.12 com as dependências do aplicativo e PyInstaller 6 no ambiente de desenvolvimento. Ao criar módulos, inclua-os na lista de scripts/preparar_publicacao.py.
 - Execute scripts/verificar_seguranca.py, verificar_historico.py, verificar_fase3.py, verificar_distribuicao.py e os testes das alterações em uma conta de teste. Evite usar o histórico pessoal em testes de interface.
 - Para gerar só o código use scripts/preparar_publicacao.py. Para uma entrega completa, execute scripts/preparar_entrega.py no VS Code. A nova pasta aparece em Aplicativo/local. A geração não envia nada ao GitHub.

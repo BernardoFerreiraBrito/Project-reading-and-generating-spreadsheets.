@@ -156,3 +156,177 @@ def nova_janela(pai, titulo, largura, altura):
     janela.after_idle(lambda: teclado.preparar(janela))
     janela.bind("<F2>", lambda e: pai.ler_estado(janela))
     return janela
+
+
+# Processamento local. Nenhuma thread de trabalho deve ler ou escrever widgets Tk.
+def _cor_entre(inicio, fim, peso):
+    valores = (round(int(inicio[i:i+2], 16) * (1-peso) + int(fim[i:i+2], 16) * peso)
+               for i in (1, 3, 5))
+    return "#" + "".join(f"{v:02x}" for v in valores)
+
+
+def destacar(app, passo):
+    """Dois ciclos lentos. A dica de texto permanece após o brilho."""
+    from math import sin, pi
+    if getattr(app, "_timer_passo", None):
+        app.after_cancel(app._timer_passo)
+        app._timer_passo = None
+    if not app.modo_iniciante or TEMA == "Alto contraste":
+        return
+    botao = app.passos[passo-1]
+
+    def pulsar(i):
+        app._timer_passo = None
+        if not botao.winfo_exists() or app.passo_atual != passo:
+            return
+        if getattr(app, "ocupado", False) or i >= 56:
+            botao.configure(fg_color=CIANO, border_color=CIANO)
+            return
+        intensidade = sin(pi*i/28) ** 2
+        clara = "claro" in TEMA.lower()
+        destino = "#000000" if clara else "#FFFFFF"
+        cor = _cor_entre(CIANO, destino, .38*intensidade)
+        botao.configure(fg_color=cor, border_color=cor)
+        app._timer_passo = app.after(80, pulsar, i+1)
+    app._timer_passo = app.after(100, pulsar, 0)
+
+
+def bloquear(app, ativo):
+    """Preserva os bloqueios anteriores, inclusive os passos ainda não disponíveis."""
+    if ativo:
+        app.ocupado = True
+        app._estados_antes = [(b, b.cget("state")) for b in app.passos]
+        for b,_ in app._estados_antes:
+            b.configure(state="disabled")
+    else:
+        for b,estado in app._estados_antes:
+            if b.winfo_exists():
+                b.configure(state=estado)
+        app.ocupado = False
+
+
+def processar(app, titulo, tarefa, *, detalhe="Aguarde a conferência dos dados.", com_progresso=False):
+    """Devolve o resultado ou propaga o erro depois de liberar a tela.
+
+    wait_variable mantém os eventos da interface rodando enquanto o Python
+    calcula. A fila só transporta dados. A janela não permite uma segunda ação.
+    """
+    from queue import SimpleQueue, Empty
+    from threading import Thread
+    from time import monotonic
+    if not isinstance(app, tk.Misc):
+        # Os geradores de amostras também usam o mesmo motor, sem criar tela.
+        return tarefa(lambda i,n: None) if com_progresso else tarefa()
+    if getattr(app,"ocupado",False):
+        raise ValueError("Já há uma operação em andamento. Aguarde a conclusão.")
+    anterior = app.grab_current()
+    pai = anterior.winfo_toplevel() if anterior else app
+    area = app.area_trabalho if pai == app else pai
+    foco = app.focus_get()
+    fila = SimpleQueue()
+    termino = tk.BooleanVar(app, False)
+    iniciado = monotonic()
+    saida = []
+    lembrete = app.mensagem.get()
+    animar = app.modo_iniciante and TEMA != "Alto contraste"
+    # O cartão só é mostrado em operações perceptíveis para evitar flashes em arquivos leves.
+    tela = tk.Frame(area, bg=FUNDO, cursor="watch", takefocus=True)
+    tela.bindtags((str(tela),))
+    tela.bind("<Key>", lambda e:"break")
+    painel = tk.Frame(tela, bg=PAINEL, padx=24, pady=18, highlightbackground=BORDA, highlightthickness=1)
+    painel.place(relx=.5, rely=.5, anchor="center", relwidth=.82)
+    def etiqueta(msg,cor,tam,negrito=False):
+        w=tk.Label(painel,text=msg,fg=cor,bg=PAINEL,anchor="w",justify="left",
+                   font=("Segoe UI",-tamanho_px(tam),"bold" if negrito else "normal"))
+        w.pack(fill="x",pady=3)
+        return w
+    estado = etiqueta("EM ANDAMENTO",CIANO,12,True)
+    etiqueta(titulo,TEXTO,21,True)
+    descricao = etiqueta(detalhe,SUAVE,14)
+    descricao.bind("<Configure>",lambda e:descricao.configure(wraplength=max(145,e.width-8)))
+    desenho = tk.Canvas(painel,height=118,bg=PAINEL,bd=0,highlightthickness=0)
+    desenho.pack(fill="x",pady=12)
+    aviso=etiqueta("A seleção será liberada ao terminar.",SUAVE,13)
+    aviso.bind("<Configure>",lambda e:aviso.configure(wraplength=max(150,e.width-8)))
+    atual = [0,0]
+    def notificar(i, n):
+        fila.put(("progresso",(i,n)))
+    def executar():
+        try:
+            resultado = tarefa(notificar) if com_progresso else tarefa()
+        except BaseException as erro:
+            fila.put(("falha",erro))
+        else:
+            fila.put(("fim",resultado))
+    def mostrar():
+        tempo = monotonic()-iniciado
+        i,n = atual
+        info = f"ARQUIVO {i} DE {n}" if n else "EM ANDAMENTO"
+        estado.configure(text=f"{info}     ·     {int(tempo)} s")
+        largura = max(50,desenho.winfo_width()-2)
+        desenho.delete("all")
+        # Uma miniatura de tabela dá retorno visual mesmo sem saber a quantidade total de linhas.
+        for linha in range(5):
+            for col,(x,w) in enumerate(((.01,.20),(.26,.34),(.65,.15),(.85,.14))):
+                fim = w * (1 if linha==0 else .62 + ((linha*5+col*7)%4)*.1)
+                luz = max(0,1-abs((tempo*.8)%1.8-.35-x)*2.8) if animar else 0
+                cor = _cor_entre(BORDA if linha==0 else CAMPO, CIANO, .32*luz)
+                y=8+linha*20
+                desenho.create_line(x*largura,y,(x+fim)*largura,y,width=9,fill=cor,capstyle="round")
+        desenho.create_line(0,111,largura,111,width=4,fill=BORDA)
+        if n:
+            desenho.create_line(0,111,largura*i/n,111,width=4,fill=CIANO)
+        elif animar:
+            x=(tempo*.55)%1.32-.32
+            desenho.create_line(largura*x,111,largura*(x+.32),111,width=4,fill=CIANO)
+    def acompanhar():
+        try:
+            while True:
+                acao, valor = fila.get_nowait()
+                if acao == "progresso":
+                    atual[:] = valor
+                    continue
+                saida.extend((acao,valor))
+                termino.set(True)
+                return
+        except Empty:
+            pass
+        if monotonic()-iniciado >= .15:
+            if tela.winfo_width()<=1:
+                tela.place(x=0,y=0,width=0,height=0,relwidth=1,relheight=1)
+                tela.tkraise()
+                tela.focus_set()
+            mostrar()
+        app.after(65, acompanhar)
+
+    # Objetos Tk de uma janela já fechada precisam ser liberados na thread da janela.
+    # Evita que a criação de muitas células Excel acione esses finalizadores no trabalho.
+    import gc
+    gc.collect()
+    bloquear(app,True)
+    protocolo = pai.protocol("WM_DELETE_WINDOW")
+    try:
+        ao_fechar = pai.register(app.bell)
+        pai.tk.call("wm","protocol",pai._w,"WM_DELETE_WINDOW",ao_fechar)
+        app.mensagem.set(titulo+"… Aguarde antes de iniciar outra ação.")
+        # A captura também protege o intervalo antes de aparecer o cartão.
+        tela.place(x=0,y=0,width=1,height=1)
+        tela.grab_set()
+        tela.focus_set()
+        Thread(target=executar,name="Planilhas",daemon=True).start()
+        app.after(25, acompanhar)
+        app.wait_variable(termino)
+    finally:
+        pai.tk.call("wm","protocol",pai._w,"WM_DELETE_WINDOW",protocolo)
+        pai.deletecommand(ao_fechar)
+        tela.grab_release()
+        tela.destroy()
+        if anterior and anterior.winfo_exists():
+            anterior.grab_set()
+        if foco and foco.winfo_exists():
+            foco.focus_set()
+        app.mensagem.set(lembrete)
+        bloquear(app,False)
+    if saida[0]=="falha":
+        raise saida[1]
+    return saida[1]

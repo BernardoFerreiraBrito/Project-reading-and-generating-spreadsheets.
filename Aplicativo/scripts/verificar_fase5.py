@@ -25,6 +25,60 @@ class Teste(unittest.TestCase):
         self.tipos = {"ID":"Texto", "Total":"Valor"}
         self.perfil = perfis.criar_perfil("Loja", self.tipos, list(self.df), {"converter_valores":True}, "Vendas")
 
+    def test_entrada_internacional(self):
+        from scripts import motor, cenarios
+        df = pd.DataFrame({"order_id":["0007","0008","0009","0010"],
+            "order_date_raw":["01-03-26","01-17-26","11 Jan 2026","46025"],
+            "quantity_raw":["1","1","2","1"],"unit_price_raw":["£1,200.00","GBP 30,00","20","0"]})
+        tipos = {c:motor.sugerir_tipo(c) for c in df}
+        r = motor.limpar(df,tipos,list(df),dict(padronizar_datas=True,converter_valores=True,revisar_campos=True))
+        self.assertEqual(r.dados["order_date_raw"].tolist(),["03/01/2026","17/01/2026","11/01/2026","03/01/2026"])
+        self.assertEqual(r.dados["unit_price_raw"].tolist(),[1200.,30.,20.,0.])
+        self.assertEqual(cenarios.detectar(df.columns),"Vendas")
+        self.assertEqual(dict(indicadores.analisar(r.dados,"Vendas")["cartoes"])["Faturamento"],"GBP 1.270,00")
+        self.assertEqual(len(r.problemas),1)
+        self.assertEqual(df.at[0,"order_id"],"0007")
+        self.assertEqual(df.at[0,"order_date_raw"],"01-03-26")
+
+    def test_ambiguidade_e_moedas(self):
+        from scripts import motor
+        df = pd.DataFrame({"SignupDate":["01/02/2025","01/02/2025"], "OrderAmount":["$1,234.56","£30.00"]})
+        tipos={c:motor.sugerir_tipo(c) for c in df}
+        regras=dict(padronizar_datas=True,converter_valores=True)
+        r=motor.limpar(df,tipos,list(df),regras)
+        self.assertFalse(r.dados["SignupDate_valida"].any())
+        p=indicadores.analisar(r.dados,"Vendas",tipos=tipos)
+        self.assertEqual(p["periodos"],["Sem data"])
+        self.assertEqual(dict(p["cartoes"])["Faturamento"],"—")
+        self.assertTrue(any("moedas" in m.lower() for m in p["avisos"]))
+        for tipo,esperado in [("Data EUA","02/01/2025"),("Data BR","01/02/2025")]:
+            tipos["SignupDate"]=tipo
+            r=motor.limpar(df,tipos,list(df),regras)
+            self.assertEqual(r.dados.at[0,"SignupDate"],esperado)
+        self.assertEqual(motor.converter_valor("1,240.56 USD"),1240.56)
+        self.assertEqual(motor.converter_valor("(€ 1.234,56)"),-1234.56)
+
+    def test_titulos_e_revisao(self):
+        from scripts import motor
+        df=pd.DataFrame([["1","2","10","50"],["ID","Quantity","Price Per Unit","Total Spent"],
+                        ["2","-1","4","-4"]],columns=["ID","Quantity","Price Per Unit","Total Spent"])
+        tipos={c:motor.sugerir_tipo(c) for c in df}
+        r=motor.limpar(df,tipos,list(df),dict(remover_duplicadas=True,converter_valores=True,revisar_campos=True))
+        self.assertEqual(r.excluidas,{1:"Cabeçalho repetido"})
+        self.assertEqual(r.dados["Total Spent"].tolist(),[50,-4])
+        self.assertIn((0,"Total Spent"),r.motivos)
+        self.assertIn((2,"Quantity"),r.motivos)
+        self.assertEqual(len(motor.limpar(df,tipos,list(df),{}).dados),3)
+
+    def test_cadastro_referencia(self):
+        ref=pd.DataFrame({"ID":["001","002"],"Cidade":["Cidade A","Cidade B"]})
+        outra=pd.DataFrame({"ID":["001","002","002","003"],"Cidade":["Cidade A","Cidade B","C","D"]})
+        totais,mudancas=diario.conferir_referencia(ref,outra,"ID")
+        self.assertEqual(totais["Para revisar"],3)
+        self.assertTrue(any(x[3:] == ("Cidade B","C") for x in mudancas))
+        with self.assertRaises(ValueError):
+            diario.conferir_referencia(outra,ref,"ID")
+
     def test_conversa(self):
         dados = self.df.assign(Cidade=["São Paulo","Curitiba","Curitiba"],
                                Data=["01/01/2025","01/02/2025","31/02/2025"])

@@ -11,7 +11,7 @@ import re
 import math
 from datetime import datetime
 from decimal import Decimal
-from scripts.cenarios import chave
+from scripts.cenarios import chave, significado
 from scripts.conferencia import verificar_excel
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -33,7 +33,22 @@ class Resultado:
 
 def sugerir_tipo(nome_coluna: str) -> str:
     """Sugere um tipo com base em palavras comuns no cabeçalho."""
-    nome = chave(nome_coluna)
+    nome = significado(nome_coluna)
+    if nome in {"gtin","zip","sku","cep","id cliente","codigo do produto","branch name","contact phone"}:
+        return "Texto"
+    if nome in {"lead time days", "base demand", "unit weight kg", "size sqm", "shelf life days",
+                "case pack", "case length cm", "case width cm", "case height cm"}:
+        return "Número"
+    if nome.endswith(("_moeda", " moeda")) or nome in {"moeda", "taxa de juros", "taxa de juros (%)"}:
+        return "Texto"
+    if nome in {"meses", "anos", "periodos", "numero de periodos", "prazo em meses", "prazo em anos",
+                "numero de parcelas", "nº parcelas", "media", "quantidade de parcelas"}:
+        return "Número"
+    if nome in {"a vista", "a prazo", "credito", "creditos", "debito", "debitos", "saldo",
+                "custo anterior", "custo atual", "custo medio", "capital inicial", "salario bruto"}:
+        return "Valor"
+    if nome == "nome do cliente":
+        return "Nome"
     from scripts.inclusao import identificar
     if identificar(nome_coluna):
         return "Texto"
@@ -124,14 +139,118 @@ def converter_datas(coluna: pd.Series) -> pd.Series:
     return datas
 
 
+
+TIPOS_DATA = {"Data", "Data BR", "Data EUA", "Data Excel"}
+_MESES = {
+    nome: i for i, nomes in enumerate((
+        "jan janeiro january", "fev fevereiro feb february", "mar marco march",
+        "abr abril apr april", "mai maio may", "jun junho june", "jul julho july",
+        "ago agosto aug august", "set setembro sep sept september", "out outubro oct october",
+        "nov novembro november", "dez dezembro dec december"), 1)
+    for nome in nomes.split()
+}
+
+
+def _data_escrita(texto):
+    partes = chave(texto).replace(",", "").replace(".", "").replace(" de ", " ").split()
+    if len(partes) != 3:
+        return texto
+    a, b, ano = partes
+    if a in _MESES:
+        a, b = b, a
+    if b in _MESES and a.isdigit() and len(ano) == 4 and ano.isdigit():
+        return f"{ano}/{_MESES[b]}/{a}"
+    return texto
+
+
+def datas_da_fonte(coluna, tipo="Data", nome=None):
+    """Apura a ordem por coluna e padrão. Não mistura 12/03/2025 com 03-12-25."""
+    bruto = coluna.astype("string").str.strip().fillna("")
+    nome = chave(nome if nome is not None else coluna.name or "")
+    texto = bruto.copy()
+    escritas = bruto.str.contains(r"[A-Za-zÀ-ÿ]{3,}", regex=True)
+    if escritas.any():
+        texto.loc[escritas] = bruto[escritas].map(_data_escrita)
+    # Datas com hora participam da mesma decisão sobre dia e mês.
+    texto = texto.str.replace(r"[ T](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?$", "", regex=True)
+    ambiguas = pd.Series(False, index=coluna.index)
+    padrao = r"^([0-9]{1,2})([/.-])([0-9]{1,2})\2([0-9]{4}|[0-9]{2})$"
+    partes = texto.str.extract(padrao)
+    # Uma data válida só numa das ordens é evidência. Uma data impossível nunca decide a ordem.
+    numericas = partes[0].notna()
+    if numericas.any():
+        grupos = partes[1]+partes[3].str.len().astype("Int64").astype("string")
+        brasileiro = bool(re.search(r"\b(data|nascimento|admissao|vencimento|desligamento|entrega|previsao)\b", nome))
+        for _, sub in partes[numericas].groupby(grupos[numericas], sort=False):
+            dmy = converter_datas(texto.loc[sub.index])
+            trocada = sub[2]+"/"+sub[0]+"/"+sub[3]
+            mdy = converter_datas(trocada)
+            so_br = dmy.notna() & mdy.isna()
+            so_eua = mdy.notna() & dmy.isna()
+            duvida = dmy.notna() & mdy.notna() & dmy.ne(mdy)
+            if tipo == "Data EUA":
+                texto.loc[sub.index] = trocada
+            elif tipo != "Data BR":
+                # Sem evidência, cabeçalhos em português mantêm a convenção brasileira.
+                if so_eua.any() and not so_br.any():
+                    texto.loc[sub.index] = trocada
+                elif not so_br.any() and not brasileiro or so_eua.any() and so_br.any():
+                    ambiguas.loc[sub.index] = duvida
+                    texto.loc[so_eua[so_eua].index] = trocada[so_eua]
+    datas = converter_datas(texto.mask(ambiguas))
+    # Números soltos também podem ser anos ou códigos. O modo automático exige
+    # datas de referência na mesma coluna e seriais próximos a esse período.
+    serial = bruto.str.fullmatch(r"[0-9]{1,5}(?:\.0+)?")
+    if serial.any():
+        dias = pd.to_numeric(bruto[serial], errors="coerce")
+        candidatos = pd.to_datetime(dias.where(dias.ge(61)), unit="D", origin="1899-12-30",errors="coerce")
+        if tipo == "Data Excel":
+            datas.loc[candidatos.index] = candidatos
+        elif datas.notna().any():
+            perto = candidatos.between(datas.min()-pd.Timedelta(days=366), datas.max()+pd.Timedelta(days=366))
+            aceitas = candidatos[perto & dias.ge(10000)]
+            datas.loc[aceitas.index] = aceitas
+    return datas, ambiguas
+
+
+# Símbolos são unidades. Em nenhum momento adaptamos um preço usando câmbio.
+_UNIDADES = {"£":"GBP","GBP":"GBP","US$":"USD","USD":"USD","$":"$","€":"EUR","EUR":"EUR",
+             "R$":"BRL","BRL":"BRL"}
+_SIMBOLO = re.compile(r"^(?P<sinal>[+-]?)\s*(?P<antes>US\$|R\$|USD|GBP|EUR|BRL|[$£€])\s*(?P<valor>.+)$"
+                      r"|^(?P<quantia>.+?)\s*(?P<depois>USD|GBP|EUR|BRL|[$£€])$",re.I)
+
+
+def unidade_e_numero(texto):
+    parenteses = texto.startswith("(") and texto.endswith(")")
+    m = _SIMBOLO.fullmatch(texto[1:-1].strip() if parenteses else texto)
+    if not m:
+        return "",texto
+    unidade = _UNIDADES[(m["antes"] or m["depois"]).upper()]
+    numero = (m["sinal"] or "") + (m["valor"] or m["quantia"]).strip()
+    if parenteses:
+        numero = "("+numero+")"
+    return unidade,numero
+
+
+def unidades(coluna):
+    codigos = coluna.map(lambda v: unidade_e_numero(str(v).strip())[0] if isinstance(v,str) else "")
+    ativos = set(codigos)-{""}
+    if "$" in ativos and "USD" in ativos and ativos <= {"USD","$"}:
+        codigos = codigos.replace("$","USD")
+        ativos.discard("$")
+    if len(ativos)==1:
+        codigos = codigos.replace("",next(iter(ativos)))
+    return codigos, ativos
+
 def converter_valor(valor: object, *, coluna=None) -> float | None:
     """Aceita agrupamentos completos de milhar e preserva decimais sem símbolo de moeda."""
     texto = str(valor).strip().replace("\u00a0", " ")
-    moeda = "R$" in texto
-    if moeda:
-        if not re.match(r"^(?:[+-]|\()?\s*R\$", texto):
-            return None
-        texto = texto.replace("R$", "", 1).strip()
+    unidade, texto = unidade_e_numero(texto)
+    moeda = unidade == "BRL"
+    if unidade in {"GBP","USD","$"} and re.fullmatch(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+",texto):
+        texto = texto.replace(",", "")
+    if "R$" in texto:
+        return None
     if texto.startswith("(") and texto.endswith(")"):
         texto = "-" + texto[1:-1].strip()
     texto = re.sub(r"^([+-])\s+", r"\1", texto)
@@ -234,7 +353,18 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None) -> R
         excluidas.update(dict.fromkeys(limpos.index[~mascara_com_dados], "Linha vazia"))
         limpos = limpos.loc[mascara_com_dados].copy()
 
+    cabecalhos = 0
     if regras.get("remover_duplicadas", False):
+        # Só remova uma linha de títulos se todos os campos repetirem o cabeçalho.
+        if len(dados.columns) >= 2:
+            mascara = pd.Series(True, index=limpos.index)
+            for c in dados:
+                if not mascara.any():
+                    break
+                mascara &= limpos[c].astype("string").str.strip().str.casefold().eq(str(c).strip().casefold()).fillna(False)
+            cabecalhos = int(mascara.sum())
+            excluidas.update(dict.fromkeys(limpos.index[mascara], "Cabeçalho repetido"))
+            limpos = limpos.loc[~mascara].copy()
         total_antes = len(limpos)
         repetidas = limpos.duplicated()
         excluidas.update(dict.fromkeys(limpos.index[repetidas], "Linha duplicada"))
@@ -303,12 +433,12 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None) -> R
     datas_invalidas = 0
     if regras.get("padronizar_datas", False):
         for coluna in selecionadas:
-            if tipos.get(coluna) != "Data":
+            if tipos.get(coluna) not in TIPOS_DATA:
                 continue
             original = limpos[coluna].copy()
             texto = original.astype("string").str.strip()
             preenchidos = texto.notna() & texto.ne("")
-            datas = converter_datas(texto)
+            datas, ambiguas = datas_da_fonte(texto, tipos[coluna], coluna)
             if usar_rh and "nascimento" in chave(coluna):
                 suspeitas = datas.map(lambda v: False if pd.isna(v) else rh.nascimento_suspeito(v.date()))
                 datas = datas.mask(suspeitas)
@@ -322,7 +452,8 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None) -> R
             invalidas = preenchidos & ~validas
             for indice in limpos.index[invalidas]:
                 registrar(
-                    indice, coluna, "Data impossível ou não reconhecida", original.loc[indice]
+                    indice, coluna, ("Data ambígua. Escolha Data BR, Data EUA ou informe o ano primeiro."
+                                     if ambiguas.loc[indice] else "Data impossível ou não reconhecida"), original.loc[indice]
                 )
             if usar_rh:
                 limpos.loc[invalidas, coluna] = pd.NA
@@ -334,6 +465,12 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None) -> R
             if tipos.get(coluna) not in {"Valor", "Número"}:
                 continue
             original = limpos[coluna].copy()
+            if tipos.get(coluna) == "Valor":
+                codigos, ativas = unidades(original)
+                if ativas - {"BRL"}:
+                    adicionar_status(f"{coluna}_moeda", codigos.mask(codigos.eq(""), "Indefinida"))
+                if len(ativas) > 1:
+                    registrar(limpos.index[0], coluna, "Moedas diferentes na coluna. Separe antes de somar.", "")
             convertidos = original.map(
                 lambda valor: None if valor_vazio(valor) else converter_valor(valor, coluna=coluna)
             )
@@ -354,6 +491,9 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None) -> R
                 registrar(indice, coluna, mensagem, original.loc[indice])
             valores_invalidos += int(invalidas.sum())
 
+    if regras.get("revisar_campos"):
+        revisar_campos(dados, limpos, tipos, selecionadas, registrar, motivos)
+
     resumo = {
         "linhas_vazias_removidas": linhas_vazias_removidas,
         "linhas_duplicadas_removidas": duplicadas_removidas,
@@ -363,9 +503,69 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None) -> R
         "valores_invalidos": valores_invalidos,
         "problemas_registrados": len(problemas),
     }
+    if cabecalhos:
+        resumo["cabecalhos_removidos"] = cabecalhos
     if usar_rh:
         resumo["Revisão de RH"] = "Ativa. Confira os documentos, datas, salários e contatos na aba de problemas."
     return Resultado(limpos, resumo, problemas, motivos, excluidas)
+
+
+def revisar_campos(origem, limpos, tipos, selecionadas, registrar, motivos):
+    """São alertas. Devoluções, brindes e descontos podem ser legítimos."""
+    campos = {significado(c): c for c in selecionadas}
+    selecionados = set(selecionadas)
+    def localizar(*nomes):
+        return next((campos[n] for n in nomes if n in campos), None)
+    quantidade = localizar("quantidade", "qtd", "qtde")
+    preco = localizar("valor unitario", "preco unitario", "preco")
+    total = localizar("total", "valor total", "total da venda")
+    def alertar(i, c, motivo):
+        if (i, c) not in motivos:
+            registrar(i, c, motivo, origem.at[i, c])
+    for c in selecionadas:
+        nome = significado(c)
+        original = origem.loc[limpos.index,c]
+        vazios = original.map(valor_vazio).astype(bool)
+        # Campos vazios ficam em branco. Nunca complete totais por estimativa.
+        if c in (quantidade, preco, total) or tipos.get(c) in TIPOS_DATA or nome in {
+                "id pedido", "id venda", "id cliente", "id", "categoria", "contact name"}:
+            for i in original.index[vazios]:
+                alertar(i, c, "Campo sem informação")
+        marcadores = original.astype("string").str.strip().str.upper().isin(
+            ["UNKNOWN", "ERROR", "#N/A", "#REF!", "#DIV/0!", "N/A", "NULL", "#VALOR!"])
+        for i in original.index[marcadores]:
+            alertar(i,c,"Marcador de erro ou ausência de informação")
+        if c in (quantidade,preco,total) and tipos.get(c) in {"Número","Valor"}:
+            nums = pd.to_numeric(limpos[c],errors="coerce")
+            for i in nums.index[nums.le(0)]:
+                alertar(i,c,"Zero ou negativo. Confira se é devolução, desconto ou cortesia.")
+        if nome in {"id","id pedido","id venda","gtin"}:
+            repetidos = original.astype("string").str.strip().duplicated(keep=False) & ~vazios
+            for i in original.index[repetidos]:
+                alertar(i,c,"Identificador repetido. Confira se são itens do mesmo pedido.")
+        if nome=="gtin":
+            for i,v in original.items():
+                s=str(v).strip()
+                if (len(s) not in (8,12,13,14) or not s.isascii() or not s.isdigit() or
+                    sum(int(x)*(3 if j%2 else 1) for j,x in enumerate(reversed(s)))%10):
+                    alertar(i,c,"Confira o código de barras e seu dígito verificador.")
+    # Só avalie contratos que tenham todos os cabeçalhos necessários.
+    from scripts import financeiro, cenarios
+    def campo(opcoes):
+        return localizar(*(chave(x) for x in opcoes))
+    capital, taxa, prazo, regime = map(campo, (cenarios.CAPITAL, cenarios.TAXA, cenarios.PRAZO, cenarios.REGIME))
+    if all((capital, taxa, prazo, regime)):
+        for i, principal, t, n, reg in limpos[[capital, taxa, prazo, regime]].itertuples(index=True, name=None):
+            if financeiro.prazos_incompativeis(taxa, prazo):
+                alertar(i, taxa, "Taxa e prazo estão em unidades diferentes. Confira meses e anos.")
+            elif financeiro.juros_do_periodo(principal, t, n, reg, taxa) is None:
+                alertar(i, taxa, "Confira capital, taxa em % ou decimal, prazo inteiro e regime de juros.")
+    if {quantidade,preco,total} <= selecionados:
+        for i,q,p,t in limpos[[quantidade,preco,total]].itertuples(index=True,name=None):
+            if any(isinstance(v,str) or pd.isna(v) for v in (q,p,t)):
+                continue
+            if abs(Decimal(str(q))*Decimal(str(p))-Decimal(str(t))) >= Decimal("0.01"):
+                alertar(i,total,"Quantidade × preço difere do total. Confira desconto, frete ou imposto.")
 
 
 def aplicar_estilo_excel(caminho, tipos, arquivos) -> None:
@@ -448,15 +648,19 @@ def _formatar_livro(livro, tipos, arquivos):
         dados.auto_filter.ref = dados.dimensions
         ajustar_larguras(dados)
 
+        indices = {c.value:c.column for c in dados[1]}
         for indice_coluna in range(1, dados.max_column + 1):
             celula_titulo = dados.cell(1, indice_coluna)
             titulo = str(celula_titulo.value or "")
             letra = get_column_letter(indice_coluna)
             tipo = tipos.get(titulo, "")
-            if tipo == "Data":
+            if tipo in TIPOS_DATA:
                 # O Excel pode ordenar datas reais. Valores inválidos permanecem visíveis como texto.
                 for linha in range(2, dados.max_row + 1):
                     celula = dados.cell(linha, indice_coluna)
+                    status = indices.get(titulo+"_valida")
+                    if status and dados.cell(linha,status).value is False:
+                        continue
                     if isinstance(celula.value, str) and re.fullmatch(r"\d\d/\d\d/\d{4}", celula.value):
                         try:
                             dia = datetime.strptime(celula.value, "%d/%m/%Y")
@@ -470,7 +674,12 @@ def _formatar_livro(livro, tipos, arquivos):
                     celula = dados.cell(numero_linha, indice_coluna)
                     if tipo == "Valor" and isinstance(celula.value, (int, float)):
                         # Um indicador do SGS pode ser uma taxa, um índice ou uma quantidade.
-                        if sgs.COLUNA in tipos:
+                        unidade = indices.get(titulo+"_moeda") or indices.get("Moeda") or indices.get("Currency")
+                        if unidade:
+                            sigla = str(dados.cell(numero_linha,unidade).value or "").upper()
+                            prefixo = sigla if sigla in {"USD","BRL","GBP","EUR","$"} else ""
+                            celula.number_format = ('"'+prefixo+'" ' if prefixo else '') + "#,##0.00########"
+                        elif sgs.COLUNA in tipos or significado(titulo) != chave(titulo):
                             celula.number_format = "#,##0.00########"
                         else:
                             celula.number_format = '"R$" #,##0.00;[Red]-"R$" #,##0.00'

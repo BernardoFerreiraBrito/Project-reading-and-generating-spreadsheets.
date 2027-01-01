@@ -83,7 +83,7 @@ def _grafico(serie: dict, indice: int, tipo: str, paleta="Original") -> str:
             f'<tr><th scope="row">{_texto(categoria) or "Sem informação"}{barra}</th>'
             f"<td>{_numero(valor, moeda)}</td></tr>"
         )
-    unidade = "Valor em reais" if moeda else "Variação (%)" if serie.get("percentual") else "Total"
+    unidade = f"Valor em {moeda}" if isinstance(moeda,str) and moeda else "Valor em reais" if moeda else "Variação (%)" if serie.get("percentual") else "Total"
     return f"""
     <section class="grafico{lateral}" aria-labelledby="grafico-{indice}">
       <h2 id="grafico-{indice}">{titulo}</h2>

@@ -430,6 +430,7 @@ class Rotinas:
         """O Python lê os arquivos em outra thread. Só a janela principal toca no Tk."""
         self.pagina(titulo)
         self.ocupado = True
+        ui.bloquear(self.app, True)
         fila = SimpleQueue()
         self.parar = Event()
         self.cancelamento = self.acao(T["parar"], self.cancelar)
@@ -457,6 +458,7 @@ class Rotinas:
                         self.status.configure(text=f"{valor} de {total} arquivo(s)")
                     continue
                 self.ocupado = False
+                ui.bloquear(self.app, False)
                 if evento == "erro":
                     self.inicio()
                     messagebox.showerror(T["titulo"], T["falha"], parent=self.janela)

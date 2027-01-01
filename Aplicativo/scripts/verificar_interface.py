@@ -60,6 +60,27 @@ def verificar():
         ):
             raiz = Path(pasta)
             assert janela.title() == "Task automation project"
+            # O clique e a entrada por arrastar ficam bloqueados até a entrega do resultado.
+            import threading
+            observadas = []
+            sinal = threading.Event()
+            def conferir_espera():
+                observadas.append(janela.ocupado and all(b.cget("state")=="disabled" for b in janela.passos))
+                janela._receber_arquivos(["ignorado.csv"])
+                janela.selecionar_arquivos()
+                sinal.set()
+            with patch.object(app.filedialog, "askopenfilenames") as seletor:
+                janela.after(60, conferir_espera)
+                assert app.ui.processar(janela,"Conferindo",lambda: sinal.wait(4))
+                assert observadas==[True] and not seletor.called and not janela.arquivos
+            try:
+                app.ui.processar(janela,"Validando a recuperação",lambda: int("erro proposital"))
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("A falha deveria ter sido comunicada.")
+            assert not janela.ocupado and janela.botao_selecionar.cget("state")=="normal"
+            assert janela.botao_exportar.cget("state")=="disabled"
             exemplos = [
                 ("Vendas", gerar_dados_teste.criar_dados_vendas(), 7),
                 ("Pessoas", gerar_dados_teste.criar_dados_pessoas(), 6),

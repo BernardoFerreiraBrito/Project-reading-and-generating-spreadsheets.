@@ -15,7 +15,7 @@ verificar_json verificar_sqlite verificar_fidelidade verificar_importacao verifi
 
 
 def arquivos_publicos():
-    itens = ["README.md", "app.py", "requirements.txt", "docs/EVOLUCAO.md", "LEIA_PRIMEIRO.txt"]
+    itens = ["README.md", "app.py", "requirements.txt", "docs/EVOLUCAO.md", "docs/visao.svg", "LEIA_PRIMEIRO.txt"]
     itens += [f"scripts/{modulo}.py" for modulo in MODULOS]
     itens += [f"recursos/{icone}.png" for icone in "alertas arquivos colunas importar linhas marca".split()]
     itens += ["recursos/aplicativo.ico"]

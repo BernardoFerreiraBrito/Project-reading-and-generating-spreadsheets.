@@ -10,11 +10,16 @@ else:
     import cenarios as c
 
 
+def prazos_incompativeis(taxa, prazo):
+    t, p = c.significado(taxa), c.significado(prazo)
+    return ("anual" in t and "mes" in p) or ("mensal" in t and "ano" in p)
+
+
 def juros_do_periodo(capital, taxa, prazo, regime, cabecalho):
     """Taxa em % quando indicada. Para frações, o cabeçalho deve ser Taxa decimal."""
     try:
         texto = str(taxa).strip().replace(" ", "").replace(",", ".")
-        nome = c.chave(cabecalho)
+        nome = c.significado(cabecalho)
         if texto.endswith("%") or "%" in nome:
             i = Decimal(texto.removesuffix("%")) / 100
         elif nome == "taxa decimal":
@@ -26,9 +31,9 @@ def juros_do_periodo(capital, taxa, prazo, regime, cabecalho):
             return None
         if n != int(n) or not 0 <= n <= 12000 or principal < 0 or i < 0:
             return None
-        if c.chave(regime) in ("simples", "juros simples"):
+        if c.chave(regime) in ("simples", "juros simples", "simple"):
             juros = principal * i * n
-        elif c.chave(regime) in ("composto", "compostos", "juros compostos"):
+        elif c.chave(regime) in ("composto", "compostos", "juros compostos", "compound"):
             juros = principal * ((1 + i) ** int(n) - 1)
         else:
             return None
@@ -71,9 +76,7 @@ def calcular(tabela, buscar, numeros, formatar, serie, meses, grupos, dimensao, 
         derivados = int((juros.notna() & ~informados).sum())
         calculados = 0
         if taxa and prazo and regime:
-            incompatível = (("anual" in c.chave(taxa) and "mes" in c.chave(prazo)) or
-                            ("mensal" in c.chave(taxa) and "ano" in c.chave(prazo)))
-            if incompatível:
+            if prazos_incompativeis(taxa, prazo):
                 avisos.append("Unidades incompatíveis. Use a mesma unidade de tempo na taxa e no prazo.")
             else:
                 periodos = ler(*c.PRAZO)

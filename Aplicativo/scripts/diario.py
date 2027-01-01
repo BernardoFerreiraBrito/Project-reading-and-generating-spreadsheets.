@@ -134,14 +134,64 @@ def exportar(j, chave, totais, diferencas):
         messagebox.showerror("Falha ao salvar", str(erro), parent=j)
 
 
+def conferir_referencia(referencia, atual, chave):
+    """A referência exige um ID único. Na base em análise, repetições são avisos."""
+    if any(chave not in df or not df.columns.is_unique for df in (referencia,atual)):
+        raise ValueError("Escolha uma coluna de identificação comum.")
+    comuns = [c for c in referencia if c in atual and c!=chave]
+    if not comuns:
+        raise ValueError("Não há campos em comum além da chave. Confira as abas escolhidas.")
+    esperado = {}
+    for linha in referencia.to_dict(orient="records"):
+        codigo = texto(linha[chave]).strip()
+        if not codigo or codigo in esperado:
+            raise ValueError("Na referência, o identificador precisa estar preenchido e ser único.")
+        esperado[codigo] = linha
+    if not esperado:
+        raise ValueError("A referência está vazia.")
+    codigos = atual[chave].map(texto).str.strip()
+    repetidos = set(codigos[codigos.duplicated()])
+    observados = set()
+    itens = []
+    divergentes = 0
+    def equivalente(x):
+        import re
+        # Uma data ISO à meia-noite e a mesma data sem hora descrevem o mesmo dia.
+        return re.sub(r"^(\d{4}-\d{2}-\d{2}) 00:00:00$", r"\1", texto(x))
+    for pos,(codigo,valores) in enumerate(zip(codigos,atual.itertuples(index=False,name=None)),1):
+        registro = dict(zip(atual.columns,valores))
+        antes = len(itens)
+        observados.add(codigo)
+        if codigo in repetidos and codigo:
+            itens.append((f"ID repetido • {pos}",codigo,chave,codigo,codigo))
+        if not codigo or codigo not in esperado:
+            itens.append((f"Sem referência • {pos}",codigo,chave,"",codigo))
+        else:
+            for c in comuns:
+                a,b = esperado[codigo][c],registro[c]
+                if equivalente(a)!=equivalente(b):
+                    itens.append((f"Diferença • {pos}",codigo,c,texto(a),texto(b)))
+        divergentes += len(itens)>antes
+    ausentes = [k for k in esperado if k not in observados]
+    itens.extend(("Ausente",k,chave,k,"") for k in ausentes)
+    for c in referencia:
+        if c not in atual:
+            itens.append(("Coluna ausente","",c,"",""))
+    for c in atual:
+        if c not in referencia:
+            itens.append(("Coluna nova","",c,"",""))
+    return {"Linhas verificadas":len(atual),"Para revisar":divergentes,
+            "IDs ausentes":len(ausentes)},itens
+
+
 def comparar_tela(app):
     if app.dados is None:
         return messagebox.showinfo("Comparar", "Abra primeiro a versão atual da planilha.", parent=app)
-    caminho = filedialog.askopenfilename(title="Selecione a versão anterior", parent=app, filetypes=leitura.FILTROS)
+    caminho = filedialog.askopenfilename(title="Selecione uma versão anterior ou a base de referência", parent=app, filetypes=leitura.FILTROS)
     if not caminho:
         return
     try:
-        abas = leitura.listar_tabelas(caminho)
+        abas = ui.processar(app, "Lendo a referência", lambda: leitura.listar_tabelas(caminho))
     except Exception as erro:
         return messagebox.showerror("Arquivo anterior", str(erro), parent=app)
     j, area = janela(app, "Comparar versões", "Anterior  /  " + Path(caminho).name +
@@ -166,7 +216,8 @@ def comparar_tela(app):
     def ler():
         limpar()
         try:
-            df, _ = leitura.ler_arquivo(caminho, aba.get() if abas else "")
+            nome_aba = aba.get() if abas else ""
+            df, _ = ui.processar(app, "Lendo a tabela de referência", lambda: leitura.ler_arquivo(caminho,nome_aba))
             atual = bases[origem.get()]
             # Diferenças são exportáveis. Nunca use as declarações pessoais como chave ou campo.
             from scripts.inclusao import existentes
@@ -183,15 +234,19 @@ def comparar_tela(app):
         chave = ui.menu(opcoes, values=campos, width=220)
         chave.pack(side="left", padx=12)
 
-        def mostrar():
+        def mostrar(referencia=False):
             for item in painel.winfo_children():
                 item.destroy()
             campo = chave.get()
             try:
-                totais, mudancas = comparar(df, atual, campo)
+                conferir = conferir_referencia if referencia else comparar
+                totais, mudancas = ui.processar(app,"Verificando os registros",lambda: conferir(df, atual, campo))
             except ValueError as erro:
                 return frase(painel, str(erro), ui.ALERTA)
             frase(painel, "     /     ".join(f"{k}   {v}" for k, v in totais.items()), ui.CIANO, True)
+            if referencia:
+                frase(painel, "Antes = referência. Depois = base atual. O número após o ponto indica a posição "
+                             "do registro atual, começando em 1. Confira as diferenças antes de alterar a cópia.")
             frase(painel, f"{len(mudancas)} diferenças de linha, célula ou coluna. Prévia de até 500. "
                           "O Excel contém todas as diferenças e pode conter dados pessoais.")
             tabela(painel, [("Situação", 133), (campo, 135), ("Campo", 143), ("Antes", 163),
@@ -199,6 +254,7 @@ def comparar_tela(app):
             botao(linha(painel), "Salvar comparação em Excel", lambda: exportar(j, campo, totais, mudancas))
         chave.configure(command=lambda _: [x.destroy() for x in painel.winfo_children()])
         botao(opcoes, "Comparar", mostrar, True)
+        botao(opcoes, "Validar com referência", lambda: mostrar(True))
 
     aba.configure(command=limpar)
     origem.configure(command=limpar)
@@ -293,7 +349,7 @@ def abrir(app):
         quadro.pack(fill="x", padx=8, pady=6)
         botao(linha(quadro), nome, lambda: executar(acao))
         frase(quadro, descricao, ui.SUAVE)
-    opcao("Comparar versões", "Escolha a base anterior e compare por matrícula, código ou outro ID.", comparar_tela)
+    opcao("Comparar versões", "Compare por ID ou valide as linhas com um cadastro de referência.", comparar_tela)
     opcao("Central de inconsistências", "Confira e corrija as ocorrências por linha de origem.", pendencias)
     opcoes_extras(app, opcao)
     salvos = {p["nome"]: p for p in perfis.listar_perfis()}

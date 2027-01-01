@@ -51,10 +51,11 @@ def comparar(tabela, buscar, numeros, formatar, rotulo, data, avisos, modo):
         if not data or not produto:
             avisos.append("Para comparar o histórico, inclua Produto, Fornecedor, Data e Preço unitário.")
         else:
-            texto = tabela[data].astype("string").str.strip()
-            iso = texto.str.match(r"^\d{4}-\d\d-\d\d", na=False)
-            datas = pd.to_datetime(texto.mask(iso), format="mixed", dayfirst=True, errors="coerce")
-            datas.loc[iso] = pd.to_datetime(texto[iso].str[:10], format="%Y-%m-%d", errors="coerce")
+            from scripts.motor import converter_datas, datas_da_fonte
+            if data + "_valida" in tabela:
+                datas = converter_datas(tabela[data].where(tabela[data + "_valida"].eq(True)))
+            else:
+                datas, _ = datas_da_fonte(tabela[data])
             precos = ler(*PRECO)
             base = tabela[chaves].copy()
             for col in chaves:

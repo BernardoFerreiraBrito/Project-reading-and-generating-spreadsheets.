@@ -278,7 +278,7 @@ class Apoio:
             menu = ui.menu(opcoes, variable=variavel, values=valores, width=175)
             menu.nome_acessivel = nome
             menu.grid(row=1, column=i, padx=12, sticky="ew")
-        ui.caixa(opcoes, variable=ajuda, text="Modo iniciante com uma dica por etapa").grid(
+        ui.caixa(opcoes, variable=ajuda, text="Modo iniciante com dicas e brilho suave nos passos").grid(
             row=2, column=0, columnspan=2, sticky="w", padx=13, pady=(15, 5))
         ui.caixa(opcoes, variable=lembrar, text="Lembrar estes ajustes neste computador").grid(
             row=3, column=0, columnspan=2, sticky="w", padx=13, pady=(5, 15))

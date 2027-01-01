@@ -47,7 +47,7 @@ def intencao(pergunta, opcoes):
 
 
 def _valor(texto):
-    t = str(texto).replace("R$","").replace("%","").replace(".","").replace(",",".").strip()
+    t = re.sub(r"^(?:[A-Z]{3}|u\.m\.|R?\$)\s+", "", str(texto)).replace("%","").replace(".","").replace(",",".").strip()
     try:
         v = Decimal(t)
         return v if v.is_finite() else None
@@ -257,7 +257,8 @@ class Conversa:
             if x is None or y is None:
                 return "Um dos meses está sem valor. Não calculei a variação."
             delta = y-x
-            descricao = formatar(delta,"R$" in va) + (" pontos percentuais" if "%" in va else "")
+            prefixo = re.match(r"^([A-Z]{3}|u\.m\.|R?\$)\s+", va)
+            descricao = formatar(delta, prefixo[1] if prefixo else False) + (" pontos percentuais" if "%" in va else "")
             if "%" not in va:
                 descricao += ("   ·   " + formatar(delta/abs(x)*100)+"%" if x else "   ·   base zero, sem variação percentual")
             self.ultimo,self.periodo=nome,None

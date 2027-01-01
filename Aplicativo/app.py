@@ -41,7 +41,7 @@ TIPOS_DE_COLUNA = [
     "Texto",
     "Nome",
     "CPF",
-    "Data",
+    "Data", "Data BR", "Data EUA", "Data Excel",
     "Valor",
     "Produto",
     "Vendedor",
@@ -91,6 +91,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         self.geometry(f"{largura}x{altura}")
         self.minsize(min(960, largura), min(570, altura))
 
+        self.ocupado = False
         self.arquivos: list[str] = []
         # Se duas fontes têm várias tabelas, cada arquivo lembra a sua escolha.
         self.tabelas_escolhidas: dict[str, str] = {}
@@ -128,6 +129,9 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         self.after(1700, lambda: atualizar.iniciar(self))
 
     def fechar_aplicativo(self):
+        if self.ocupado:
+            self.bell()
+            return
         if getattr(self, "worker_monitor", None) and self.worker_monitor.is_alive():
             self.monitor.parar.set()
             self.mensagem.set("Finalizando o arquivo atual antes de fechar…")
@@ -218,7 +222,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         rodape.bind("<Configure>", lambda e: aviso.configure(
             wraplength=max(175, int(e.width / self._get_window_scaling()) - 80 - ui.tamanho_px(560))))
 
-        area = ctk.CTkFrame(self, fg_color="transparent")
+        area = self.area_trabalho = ctk.CTkFrame(self, fg_color="transparent")
         area.pack(fill="both", expand=True, padx=24)
         # Reserve a largura da barra lateral e entregue todo o restante à tabela.
         # Isso também funciona quando trocamos o tema de uma janela já aberta.
@@ -253,6 +257,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                 cores = (ui.PAINEL, ui.BORDA, ui.TEXTO, ui.CAMPO)
             botao.configure(fg_color=cores[0], border_color=cores[1],
                             text_color=cores[2], hover_color=cores[3])
+        ui.destacar(self, numero)
 
     def _mostrar_intervalo(self):
         caminho = self._caminho_atual()
@@ -458,6 +463,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             "tratar_cpf": "Formatar, validar e comparar CPFs",
             "padronizar_datas": "Padronizar datas e marcar inválidas",
             "converter_valores": "Converter valores em números",
+            "revisar_campos": "Avisar sobre lacunas e inconsistências",
         }
         self.rotulos_regras = rotulos
         for chave, rotulo in rotulos.items():
@@ -557,15 +563,20 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             messagebox.showinfo("Escolha colunas", "Marque pelo menos uma coluna antes de limpar.")
             return
 
+        if getattr(self,"ocupado",False):
+            return
         # A mesma função é chamada na limpeza individual e no processamento de uma pasta.
         regras = {chave: opcao.get() for chave, opcao in self.opcoes_limpeza.items()}
         if regras.get("revisar_rh") and not motor.rh.aplicavel(colunas_marcadas):
             messagebox.showwarning("Revisão de RH", "Marque Matrícula e pelo menos uma coluna de cargo, departamento, salário ou admissão.")
             return
         try:
-            resultado = motor.limpar(self.dados, self.tipos_colunas, colunas_marcadas,
-                                     regras, self.origens_linha, self.arquivos_ativos)
-        except (ValueError, TypeError, KeyError, OverflowError) as erro:
+            dados, tipos = self.dados, self.tipos_colunas.copy()
+            origens, fontes = self.origens_linha, list(self.arquivos_ativos)
+            resultado = ui.processar(self, "Limpando a planilha",
+                lambda: motor.limpar(dados, tipos, colunas_marcadas, regras, origens, fontes),
+                detalhe=f"Verificando {len(dados):,} linhas em uma cópia. Seus originais estão preservados.".replace(",", "."))
+        except Exception as erro:
             self._mostrar_erro("Confira os tipos e as regras antes de limpar", erro)
             return
         self.dados_exportar = self.caminho_exportado = None
@@ -584,7 +595,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         valores_invalidos = resultado.resumo["valores_invalidos"]
         colunas_previa = list(colunas_marcadas)
         for coluna in colunas_marcadas:
-            for sufixo in ("_valido", "_repetido", "_valida"):
+            for sufixo in ("_valido", "_repetido", "_valida", "_moeda"):
                 coluna_status = f"{coluna}{sufixo}"
                 if coluna_status in limpos.columns:
                     colunas_previa.append(coluna_status)
@@ -595,13 +606,16 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             f"Linhas vazias removidas: {linhas_vazias_removidas}\n"
             f"Linhas duplicadas removidas: {duplicadas_removidas}\n"
             f"CPFs inválidos: {invalidos_cpf} | CPFs repetidos: {repetidos_cpf}\n"
-            f"Datas impossíveis: {datas_invalidas} | Valores não reconhecidos: {valores_invalidos}\n"
-            f"Problemas guardados para o relatório: {len(self.linhas_problema)}\n"
-            "O arquivo original continua intacto."
+            f"Datas para revisar: {datas_invalidas} | Valores não reconhecidos: {valores_invalidos}\n"
+            f"Ocorrências para conferir no F11: {len(self.linhas_problema)}\n"
+            + ("Datas ambíguas? Ajuste o tipo em Colunas para Data BR ou Data EUA.\n" if datas_invalidas else "")
+            + (f"Cabeçalhos repetidos removidos: {resultado.resumo['cabecalhos_removidos']}\n"
+               if resultado.resumo.get("cabecalhos_removidos") else "")
+            + "O arquivo original continua intacto."
         )
         self.mensagem.set(
             f"Limpeza concluída. {linhas_vazias_removidas} linhas vazias e "
-            f"{duplicadas_removidas} duplicadas removidas. Abra Relatório para revisar ou Exportar para salvar."
+            f"{duplicadas_removidas} duplicadas removidas. {len(self.linhas_problema)} ocorrências. F11 para revisar."
         )
         self.botao_exportar.configure(state="normal")
         self.botao_relatorio.configure(state="normal")
@@ -661,6 +675,8 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
 
     def juntar_arquivos_compativeis(self) -> None:
         """Empilha arquivos que possuem os mesmos nomes de coluna."""
+        if self.ocupado:
+            return
         if self.dados is None or len(self.arquivos) < 2:
             messagebox.showinfo(
                 "Selecione vários arquivos",
@@ -679,34 +695,46 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         ignorados: list[str] = []
         proximo_indice = 0
 
-        for caminho in self.arquivos:
-            try:
-                escolhida = self.tabelas_escolhidas.get(caminho)
-                atual = self.tabelas_escolhidas.get(self._caminho_atual(), "")
-                quadro, _ = ler_arquivo(caminho, atual if escolhida is None else escolhida,
-                                        permitir_primeira=escolhida is None,
-                                        separador=self.separadores.get(caminho), conferir_areas=True,
-                                        intervalo=self.intervalos.get((caminho, escolhida)))
-            except Exception as erro:
-                ignorados.append(f"{Path(caminho).name} (falha ao ler: {erro})")
-                continue
+        arquivos = list(self.arquivos)
+        tabelas, intervalos, separadores = self.tabelas_escolhidas.copy(), self.intervalos.copy(), self.separadores.copy()
+        atual = tabelas.get(self._caminho_atual(), "")
+        def juntar(notificar):
+            nonlocal proximo_indice
+            for posicao, caminho in enumerate(arquivos, 1):
+                notificar(posicao, len(arquivos))
+                try:
+                    escolhida = tabelas.get(caminho)
+                    quadro, _ = ler_arquivo(caminho, atual if escolhida is None else escolhida,
+                                            permitir_primeira=escolhida is None,
+                                            separador=separadores.get(caminho), conferir_areas=True,
+                                            intervalo=intervalos.get((caminho, escolhida)))
+                except Exception as erro:
+                    ignorados.append(f"{Path(caminho).name} (falha ao ler: {erro})")
+                    continue
 
-            if set(quadro.columns) != set(colunas_esperadas):
-                ignorados.append(f"{Path(caminho).name} (colunas diferentes)")
-                continue
+                if set(quadro.columns) != set(colunas_esperadas):
+                    ignorados.append(f"{Path(caminho).name} (colunas diferentes)")
+                    continue
 
-            nome_origem = Path(caminho).name
-            # A ordem das chaves de um objeto JSON pode variar. Alinhe pelos nomes.
-            if "intervalo" in quadro.attrs:
-                from scripts.area_excel import endereco
-                quadro.attrs["areas_usadas"] = f"{nome_origem} · {quadro.attrs['tabela']} · {endereco(quadro.attrs['intervalo'])}"
-            quadros.append(quadro.loc[:, colunas_esperadas])
-            incluidos.append(nome_origem)
-            for linha in range(len(quadro)):
-                origens[proximo_indice + linha] = origem_registro(
-                    caminho, quadro.attrs["tabela"], linha, quadro.attrs.get("linhas_fisicas", ()))
-            proximo_indice += len(quadro)
+                nome_origem = Path(caminho).name
+                # A ordem das chaves de um objeto JSON pode variar. Alinhe pelos nomes.
+                if "intervalo" in quadro.attrs:
+                    from scripts.area_excel import endereco
+                    quadro.attrs["areas_usadas"] = f"{nome_origem} · {quadro.attrs['tabela']} · {endereco(quadro.attrs['intervalo'])}"
+                quadros.append(quadro.loc[:, colunas_esperadas])
+                incluidos.append(nome_origem)
+                for linha in range(len(quadro)):
+                    origens[proximo_indice + linha] = origem_registro(
+                        caminho, quadro.attrs["tabela"], linha, quadro.attrs.get("linhas_fisicas", ()))
+                proximo_indice += len(quadro)
 
+            return pd.concat(quadros, ignore_index=True) if len(quadros)>=2 else None
+        try:
+            unidos = ui.processar(self,"Juntando arquivos", juntar, com_progresso=True,
+                                  detalhe="Conferindo se as colunas são compatíveis antes de unir as linhas.")
+        except Exception as erro:
+            self._mostrar_erro("Não consegui juntar os arquivos",erro)
+            return
         if len(quadros) < 2:
             detalhe = "\n".join(ignorados) if ignorados else "Nenhum arquivo compatível foi encontrado."
             messagebox.showinfo(
@@ -717,7 +745,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             return
 
         self._invalidar_limpeza()
-        self.dados = pd.concat(quadros, ignore_index=True)
+        self.dados = unidos
         areas = [q.attrs["areas_usadas"] for q in quadros if "areas_usadas" in q.attrs]
         if areas:
             self.dados.attrs["areas_usadas"] = " / ".join(areas)
@@ -907,10 +935,20 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                     "Nome já existe", "Escolha um nome diferente das outras colunas.", parent=janela
                 )
                 return
-            copia.rename(columns={atual: novo}, inplace=True)
-            nomes_originais[novo] = nomes_originais.pop(atual)
-            if atual in tipos:
-                tipos[novo] = tipos.pop(atual)
+            # Mantenha a unidade e a validação ligadas ao campo renomeado.
+            alteracoes = {atual: novo}
+            for final in ("_moeda", "_valida", "_valido", "_repetido"):
+                if atual + final in copia.columns:
+                    if novo != atual and novo + final in copia.columns:
+                        messagebox.showwarning("Nome já existe", "Uma coluna de apoio já usa esse nome.", parent=janela)
+                        return
+                    alteracoes[atual + final] = novo + final
+            copia.rename(columns=alteracoes, inplace=True)
+            for origem, destino in alteracoes.items():
+                if origem in nomes_originais:
+                    nomes_originais[destino] = nomes_originais.pop(origem)
+                if origem in tipos:
+                    tipos[destino] = tipos.pop(origem)
             atualizar_menus(novo)
             nome_novo.delete(0, "end")
 
@@ -965,7 +1003,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             if coluna_sort in dados_finais.columns:
                 chave = dados_finais[coluna_sort]
                 tipo = tipos.get(coluna_sort, "Texto")
-                if tipo == "Data":
+                if tipo in motor.TIPOS_DATA:
                     chave = converter_datas(chave)
                 elif tipo in {"Valor", "Número"}:
                     chave = pd.to_numeric(chave.map(converter_valor), errors="coerce")
@@ -1011,8 +1049,11 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                 if usar_recorte:
                     filtro = "Recorte do histórico · " + filtro
                 avisos_excel = [p for p in self.linhas_problema if not inclusao.identificar(p["coluna"])]
-                motor.salvar_excel(destino, dados_finais, self.resumo_limpeza, avisos_excel,
-                                   tipos, self.arquivos_ativos, ordenacao, filtro, substituir=True)
+                resumo, fontes = self.resumo_limpeza, list(self.arquivos_ativos)
+                ui.processar(self, "Salvando e conferindo o Excel",
+                    lambda: motor.salvar_excel(destino, dados_finais, resumo, avisos_excel, tipos, fontes,
+                                               ordenacao, filtro, substituir=True),
+                    detalhe=f"Preparando {len(dados_finais):,} linhas. O programa vai reabrir a cópia para conferir.".replace(",", "."))
             except Exception as erro:
                 self._mostrar_erro("Não consegui salvar o arquivo novo", erro)
                 return
@@ -1046,6 +1087,8 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
 
     def selecionar_arquivos(self) -> None:
         """Abre o seletor do Windows e aceita vários arquivos de uma vez."""
+        if self.ocupado:
+            return
         caminhos = filedialog.askopenfilenames(
             title="Selecione um ou mais arquivos de dados",
             filetypes=FILTROS,
@@ -1054,7 +1097,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
 
     def _receber_arquivos(self, caminhos) -> None:
         """O botão, o exemplo e o gesto de soltar arquivos usam a mesma validação."""
-        if not caminhos:
+        if self.ocupado or not caminhos:
             return
         caminhos = list(dict.fromkeys(str(caminho) for caminho in caminhos))
         if any(Path(c).absolute() == self.historico.banco.caminho.absolute() for c in caminhos):
@@ -1113,7 +1156,8 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         self.menu_abas.configure(values=[""], state="disabled")
         self.rotulo_aba.set("Nenhuma seleção")
         try:
-            abas = listar_tabelas(caminho)
+            abas = [] if Path(caminho).suffix.lower() in TEXTOS else ui.processar(
+                self, "Procurando tabelas", lambda: listar_tabelas(caminho))
             if abas:
                 previa = self.tabelas_escolhidas.get(caminho)
                 self.menu_abas.configure(values=abas, state="normal")
@@ -1145,14 +1189,22 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             conjunto = self.rotulo_arquivo.get() == sgs.TODAS
             fontes = self.arquivos if conjunto else [caminho]
             origem_sgs = sgs.codigo_sgs(caminho) and all(sgs.codigo_sgs(p) for p in self.arquivos)
-            if origem_sgs:
-                dados, origens = sgs.ler_series(fontes, self._detectar_csv)
-                detalhe = f"Banco Central | {len(fontes)} arquivo(s) | {len(dados)} observações"
-            else:
-                sep = SEPARADORES.get(self.rotulo_aba.get()) if self.escolhendo_separador else None
-                area = self.intervalos.get((caminho, self.rotulo_aba.get()))
-                dados, detalhe = ler_arquivo(caminho, self.rotulo_aba.get(), separador=sep,
-                                             intervalo=area, conferir_areas=True)
+            aba = self.rotulo_aba.get()
+            sep = SEPARADORES.get(aba) if self.escolhendo_separador else None
+            area = self.intervalos.get((caminho, aba))
+            detectar_separador = self._detectar_csv
+            def ler():
+                if origem_sgs:
+                    tabela, origens = sgs.ler_series(fontes, detectar_separador)
+                    return tabela, origens, f"Banco Central | {len(fontes)} arquivo(s) | {len(tabela)} observações"
+                tabela, descricao = ler_arquivo(caminho, aba, separador=sep, intervalo=area, conferir_areas=True)
+                fisicas = tabela.attrs.get("linhas_fisicas", ())
+                nome = tabela.attrs.get("tabela", "")
+                linhas = {i: origem_registro(caminho, nome, int(i), fisicas) for i in tabela.index}
+                return tabela, linhas, descricao
+            dados, origens, detalhe = ui.processar(self, "Lendo os arquivos" if conjunto else "Lendo a tabela",
+                ler, detalhe="Preparando a prévia e identificando as colunas.")
+            if not origem_sgs:
                 if area is not None:
                     dados.attrs["areas_usadas"] = f"{Path(caminho).name} · {detalhe}"
                 if self.escolhendo_separador:
@@ -1162,9 +1214,6 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                         self.separadores[caminho] = sep
                 self.tabelas_escolhidas[caminho] = dados.attrs["tabela"]
 
-            if not origem_sgs:
-                origens = {i: origem_registro(caminho, dados.attrs.get("tabela", ""), int(i),
-                                              dados.attrs.get("linhas_fisicas", ())) for i in dados.index}
             self._assumir_tabela(dados, fontes, origens, detalhe, conjunto)
         except EscolherArea as erro:
             self._limpar_previa()

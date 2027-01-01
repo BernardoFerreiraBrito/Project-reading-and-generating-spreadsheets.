@@ -23,7 +23,7 @@ def formatar(valor, moeda=False):
             return f"{int(numero):,}".replace(",", ".")
         arredondado = numero.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         texto = f"{arredondado:,.2f}".translate(str.maketrans(",.", ".,"))
-        return ("R$ " if moeda else "") + texto
+        return ((moeda + " ") if isinstance(moeda, str) and moeda else "R$ " if moeda else "") + texto
     except (InvalidOperation, TypeError, ValueError, OverflowError):
         return "—"
 
@@ -146,6 +146,9 @@ def analisar(dados, tipo, periodo="Todos", dimensao="", categoria="Todas", tipos
     if series_sgs.COLUNA in dados.columns:
         return series_sgs.painel_series(dados, periodo, categoria, _numeros)
     nomes = {_chave(c): c for c in dados.columns}
+    # Os equivalentes completam os nomes, sem trocar a coluna escolhida pela pessoa.
+    for c in dados.columns:
+        nomes.setdefault(cenario.significado(c), c)
     tipos = tipos or {}
 
     def buscar(*opcoes):
@@ -207,8 +210,18 @@ def analisar(dados, tipo, periodo="Todos", dimensao="", categoria="Todas", tipos
     if tipo in setores.DATAS:
         data = buscar(*setores.DATAS[tipo])
     elif data is None:
-        data = next((c for c in dados.columns if tipos.get(c) == "Data"), None)
-    meses = _meses(dados[data]) if data is not None else None
+        data = next((c for c in dados.columns if tipos.get(c) in {"Data","Data EUA","Data BR","Data Excel"}), None)
+    meses = None
+    if data is not None:
+        if data+"_valida" in dados:
+            # Nunca reinterpretar uma data que o motor deixou para revisão.
+            meses = _meses(dados[data].where(dados[data+"_valida"].eq(True)))
+        else:
+            from scripts.motor import datas_da_fonte
+            calculadas, ambiguas = datas_da_fonte(dados[data], tipos.get(data, "Data"), data)
+            meses = calculadas.dt.strftime("%Y-%m").fillna("Sem data")
+            if ambiguas.any():
+                avisos.append("Confira as datas ambíguas em Colunas. Selecione Data BR ou Data EUA.")
     periodos = sorted(meses.unique().tolist()) if meses is not None else []
     if data is None:
         if tipo in setores.DATAS:
@@ -243,21 +256,54 @@ def analisar(dados, tipo, periodo="Todos", dimensao="", categoria="Todas", tipos
     if meses is not None:
         meses = meses.loc[tabela.index]
     valores, status = None, None
+    unidade = True if vendas else False
     resultado = {
         "tipo": tipo, "periodos": periodos, "dimensoes": list(grupos), "dimensao": dimensao,
         "categorias": categorias, "periodo": periodo, "categoria": categoria,
         "avisos": avisos, "linhas": linhas, "ate": ate,
     }
+    if tipo in setores.ARQUIVOS or tipo == "Financeiro":
+        # Não apresente uma soma em reais quando o arquivo informa outra unidade.
+        from scripts.motor import unidades, sugerir_tipo
+        moedas = set()
+        for nome in tabela:
+            if nome.endswith("_moeda") or nome == buscar("Moeda"):
+                for v in tabela[nome].dropna().unique():
+                    cod = str(v).strip().upper()
+                    if cod:
+                        moedas.add({"R$":"BRL","£":"GBP","€":"EUR","US$":"USD"}.get(cod,cod))
+            elif tipos.get(nome) == "Valor" or (not tipos and sugerir_tipo(nome) == "Valor"):
+                if not pd.api.types.is_numeric_dtype(tabela[nome]):
+                    moedas.update(unidades(tabela[nome])[1])
+        if len(moedas) > 1 or moedas - {"BRL","EUR","GBP","USD","$","CAD","AUD","JPY","CHF","MXN"}:
+            avisos.append("Moedas diferentes ou indefinidas. Separe a planilha por moeda antes de calcular.")
+            return dict(resultado, cartoes=[("Registros", str(linhas)), ("Moeda", "Revisar"),
+                                            ("Total", "—"), ("Média", "—")], series=[])
+        moeda_setor = next(iter(moedas), "BRL")
+        if moeda_setor != "BRL":
+            avisos.append(f"Valores em {moeda_setor}, sem conversão de câmbio.")
+
+        def concluir(res):
+            if moeda_setor != "BRL":
+                def ajustar(v):
+                    return moeda_setor + v[2:] if isinstance(v, str) and v.startswith("R$ ") else v
+                res["cartoes"] = [(k, ajustar(v)) for k, v in res["cartoes"]]
+                for grafico in res["series"]:
+                    if grafico.get("moeda"):
+                        grafico["moeda"] = moeda_setor
+                if "detalhe" in res:
+                    res["detalhe"]["linhas"] = [(linha[0], *map(ajustar, linha[1:])) for linha in res["detalhe"]["linhas"]]
+            return dict(resultado, **res)
     if tipo in setores.ARQUIVOS:
         cartoes, series = setores.calcular(tipo, tabela, buscar, grupos, dimensao, meses, avisos)
-        return dict(resultado, cartoes=cartoes, series=series)
+        return concluir(dict(cartoes=cartoes, series=series))
     if tipo == "Financeiro":
         modo = compras.identificar(buscar)
         if modo:
-            return dict(resultado, **compras.comparar(tabela, buscar, _numeros, formatar, _rotulo, data, avisos, modo))
+            return concluir(compras.comparar(tabela, buscar, _numeros, formatar, _rotulo, data, avisos, modo))
         cartoes, series = financeiro.calcular(tabela, buscar, _numeros, formatar, _serie, meses,
                                              rotulos.loc[filtro] if dimensao else None, dimensao, avisos)
-        return dict(resultado, cartoes=cartoes, series=series)
+        return concluir(dict(cartoes=cartoes, series=series))
     if pessoas:
         if buscar("CPF", "Documento", "CPF cliente", "CPF do cliente") is not None:
             cartoes, status = _pessoas(tabela, buscar, avisos)
@@ -296,6 +342,29 @@ def analisar(dados, tipo, periodo="Todos", dimensao="", categoria="Todas", tipos
         else:
             avisos.append("Falta a coluna Total. Os gráficos disponíveis mostram contagens." if vendas else
                           "Falta a coluna Valor. Os gráficos disponíveis mostram contagens.")
+        origem_valor = campo if campo is not None else preco
+        if origem_valor is not None and valores is not None:
+            from scripts.motor import unidades as ler_unidades
+            codigos = set()
+            for nome in (origem_valor+"_moeda", buscar("Moeda")):
+                if nome in tabela:
+                    for v in tabela[nome].dropna().unique():
+                        cod = str(v).strip().upper()
+                        if cod:
+                            codigos.add({"R$":"BRL","£":"GBP","€":"EUR","US$":"USD"}.get(cod,cod))
+            if origem_valor+"_moeda" not in dados and not pd.api.types.is_numeric_dtype(dados[origem_valor]):
+                codigos.update(ler_unidades(tabela[origem_valor])[1])
+            if len(codigos) > 1 or codigos - {"BRL","EUR","GBP","USD","$","CAD","AUD","JPY","CHF","MXN"}:
+                valores = None
+                avisos.append("Moedas diferentes ou não identificadas. Separe os valores por moeda antes de somar.")
+            elif codigos:
+                sigla = next(iter(codigos))
+                unidade = True if sigla=="BRL" else sigla
+                if sigla!="BRL":
+                    avisos.append(f"Valores em {sigla}, sem conversão de câmbio.")
+            elif cenario.significado(origem_valor)!=_chave(origem_valor):
+                unidade = "u.m."
+                avisos.append("A fonte não indica a moeda. Os valores estão em unidades monetárias (u.m.).")
         total = _somar(valores)
         faltantes = int(valores.isna().sum()) if valores is not None else None
         if vendas:
@@ -313,8 +382,8 @@ def analisar(dados, tipo, periodo="Todos", dimensao="", categoria="Todas", tipos
                     avisos.append(f"Linhas sem ID de venda: {sem_id}. Seus valores entram no faturamento, "
                                   "mas não aumentam a contagem de vendas. Confira o ticket médio.")
             ticket = total / pedidos if pedidos and total is not None else None
-            cartoes = [("Faturamento", formatar(total, True)), ("Vendas", formatar(pedidos)),
-                       ("Ticket médio", formatar(ticket, True)), ("Sem valor", formatar(faltantes))]
+            cartoes = [("Faturamento", formatar(total, unidade)), ("Vendas", formatar(pedidos)),
+                       ("Ticket médio", formatar(ticket, unidade)), ("Sem valor", formatar(faltantes))]
             if faltantes and faltantes == linhas:
                 avisos.append("Sem valor numérico nesta seleção. Não foi possível calcular o ticket médio.")
             elif faltantes:
@@ -337,7 +406,7 @@ def analisar(dados, tipo, periodo="Todos", dimensao="", categoria="Todas", tipos
                 if linhas:
                     completas = f"{100 * quantidade / linhas:.1f}%".replace(".", ",")
                     avisos.append(f"{quantidade} de {linhas} linhas têm categoria, data válida e valor numérico.")
-            cartoes = [("Total de linhas", formatar(linhas)), ("Soma dos valores", formatar(total)),
+            cartoes = [("Total de linhas", formatar(linhas)), ("Soma dos valores", formatar(total, unidade)),
                        ("Linhas completas", completas), ("A revisar", revisar)]
     if meses is not None and meses.eq("Sem data").any():
         sem_data = meses.eq("Sem data")
@@ -346,12 +415,12 @@ def analisar(dados, tipo, periodo="Todos", dimensao="", categoria="Todas", tipos
         if valores is not None:
             soma = _somar(valores[sem_data])
             if pd.notna(soma):
-                detalhe += f", com soma de {formatar(soma, vendas)}"
+                detalhe += f", com soma de {formatar(soma, unidade)}"
         avisos.append(detalhe + ". O gráfico mensal separa esse grupo dos meses." if not pessoas
                       else detalhe + ". Selecione Sem data para conferir esses cadastros.")
 
     titulo = "Faturamento" if vendas and valores is not None else "Valor" if valores is not None else "Registros"
-    moeda = vendas and valores is not None
+    moeda = unidade if valores is not None else False
     # A primeira dimensão segue o filtro. As demais mostram o mesmo recorte.
     def distribuicao(nome, estilo="barras"):
         grupo = tabela[grupos[nome]].map(_rotulo)

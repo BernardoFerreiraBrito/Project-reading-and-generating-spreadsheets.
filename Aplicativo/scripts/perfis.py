@@ -12,11 +12,11 @@ import unicodedata
 from scripts.setores import ARQUIVOS
 
 VERSAO = 1
-TIPOS = {"Texto", "Nome", "CPF", "Data", "Valor", "Produto", "Vendedor", "Cidade", "Estado", "Número"}
+TIPOS = {"Texto", "Nome", "CPF", "Data", "Data BR", "Data EUA", "Data Excel", "Valor", "Produto", "Vendedor", "Cidade", "Estado", "Número"}
 MODELOS = {"Vendas", "Pessoas", "Financeiro", "Genérico", *ARQUIVOS}
 REGRAS = (
     "remover_vazias", "remover_duplicadas", "tirar_espacos", "padronizar_nomes",
-    "tratar_cpf", "padronizar_datas", "converter_valores", "revisar_rh",
+    "tratar_cpf", "padronizar_datas", "converter_valores", "revisar_rh", "revisar_campos",
 )
 _CHAVES = {"versao", "nome", "tipos", "selecionadas", "regras", "modelo", "aba"}
 

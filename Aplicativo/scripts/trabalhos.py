@@ -25,6 +25,7 @@ def capturar(app):
         "resumo": app.resumo_limpeza if limpo else {},
         "nomes": app.nomes_originais if exportado else {},
         "previa": app.colunas_visiveis,
+        "omitir": getattr(app,"omitir_colunas",{}),
         "painel": app.historico.painel,
     }
     return dict(opcoes=opcoes, dados_originais=app.dados, dados_tratados=app.dados_limpos,
@@ -92,8 +93,15 @@ class Historico:
                 self.banco.registrar_painel(self.trabalho, self.painel)
             else:
                 # Uma cópia reaberta é preservada. Alterações criam uma nova sessão.
-                self.trabalho = self.banco.salvar(self.titulo(), capturar(self.app),
-                    automatico=True, trabalho=self.trabalho, limpeza=evento == "limpeza")
+                titulo, estado = self.titulo(), capturar(self.app)
+                def gravar():
+                    return self.banco.salvar(titulo, estado, automatico=True,
+                                             trabalho=self.trabalho, limpeza=evento == "limpeza")
+                if self.app.dados.size >= 25000 and not getattr(self.app, "ocupado", False):
+                    from scripts import visual
+                    self.trabalho = visual.processar(self.app, "Salvando o histórico local", gravar)
+                else:
+                    self.trabalho = gravar()
             self.aviso = ""
         except ErroBanco as erro:
             self.aviso = str(erro)
@@ -131,8 +139,9 @@ class Historico:
             # Não regrava a sessão antiga. A nova prévia omite avisos de mera repetição.
             motivos = {(i, c): [m for m in causas if m != "CPF repetido"] for i, c, causas in op["motivos"]}
             motivos = {k: v for k, v in motivos.items() if v}
+            omitir = {c:tuple(v) for c,v in op.get("omitir",{}).items() if c in bruto}
             if limpo is not None and (set(limpo.index) != set(bruto.index) - set(excluidas)
-                    or not set(bruto.columns).issubset(limpo.columns)):
+                    or not (set(bruto.columns)-set(omitir)).issubset(limpo.columns)):
                 raise ErroBanco("As linhas tratadas não correspondem à origem salva.")
             if exportado is not None and (limpo is None or set(exportado) != set(op["nomes"])
                     or not set(exportado.index).issubset(limpo.index)):
@@ -170,6 +179,7 @@ class Historico:
         app.menu_abas.configure(values=["Histórico local"], state="disabled")
         app.rotulo_aba.set(f"Histórico · {aba}" if aba else "Histórico local")
         app.dados = bruto
+        app.omitir_colunas = omitir
         bruto.attrs.update(tabela=aba, areas_usadas=area)
         app.dados_limpos, app.dados_exportar, app.nomes_originais = limpo, exportado, nomes
         app.origens_linha, app.excluidas, app.motivos = origens, excluidas, motivos

@@ -1,73 +1,39 @@
-"""Classificação local por vizinhos mais próximos e interpretação dos indicadores.
-
-Não há rede ou treinamento com planilhas pessoais. O classificador usa exemplos
-sintéticos e mede a semelhança do formato das células, sem guardar o conteúdo.
-"""
-from collections import Counter
-from functools import lru_cache
-from math import dist
+"""Interpretação dos indicadores e sugestões de tipos do mesmo modelo usado pela limpeza."""
 import re
 import pandas as pd
+from scripts import motor, cenarios, aprendizado
 
-from scripts import motor, cenarios
-
-# Amostras rotuladas de treinamento. Uma observação é uma coluna inteira.
-TREINO = {
-    "Data": (("25/03/2025", "15/03/2026"), ("2024-12-24", "2025-05-01"), ("03/02/24", "01-03-24", "inválida")),
-    "Valor": (("R$ 2,75", "R$ 500,00"), ("R$ 8,50", "39,90", "22,00"), ("100", "R$ 14", "R$ 25")),
-    "CPF": (("000.000.000-00", "111.111.111-11"), ("123.456.789-00", "000.000.001-00", "inválido"),
-            ("000.000.000-00", "12345678901")),
-    "Número": (("8,5", "2,4"), ("-5.2", "14", "8.6"), ("4,75", "12,60", "sem nota")),
-    "Texto": (("Leste", "Norte"), ("P01", "P02"), ("sem dados", "pendente", "10"), ("2", "3", "5")),
-}
 REGRAS = {"Data": "padronizar_datas", "CPF": "tratar_cpf", "Valor": "converter_valores", "Número": "converter_valores"}
 
 
-def _vetor(valores):
-    """Proporção de células de cada formato em uma coluna."""
-    expressoes = (r"(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}[./-]\d{1,2}[./-]\d{1,2})(?:[ T].*)?",
-                  r"R\$\s*[-+\d., ]+", r"\d{3}\.\d{3}\.\d{3}-\d{2}", r"\d{11}",
-                  r"[+-]?\d+[.,]\d+", r"[+-]?\d+")
-    return tuple(sum(bool(re.fullmatch(p, x)) for x in valores)/len(valores) for p in expressoes)
-
-
-@lru_cache(maxsize=1)
-def _treinar():
-    return [(_vetor(dados), alvo) for alvo, colunas in TREINO.items() for dados in colunas]
-
-
-def classificar(nome, valores):
-    """Votação entre os três formatos vizinhos. Em caso de dúvida, preserve texto."""
-    if len(valores) < 2 or re.search(r"\b(id|cod|codigo|sku|cep|fone|telefone|matricula|cnpj|conta|chave|documento)\b",
-                                    cenarios.chave(nome)):
-        return None
-    vetor = _vetor(valores)
-    vizinhos = sorted((dist(vetor, treino), alvo) for treino, alvo in _treinar())[:3]
-    tipo, votos = Counter(t for _,t in vizinhos).most_common(1)[0]
-    if votos < 2 or vizinhos[0][0] > .4 or tipo == "Texto":
-        return None
-    if tipo == "CPF" and vetor[2] < .5:
-        return None
-    if tipo == "Número" and (vetor[4] < .65 or any(re.match(r"^0\d", v) for v in valores)):
-        return None
-    if tipo == "Valor" and vetor[1] < .45:
-        return None
-    if tipo == "Data" and vetor[0] < .65:
-        return None
-    return tipo
+def classificar(nome, valores, memoria=()):
+    tipo,_,_ = aprendizado.obter(pd.Series(valores),nome,memoria)
+    return tipo if tipo in {"Data","CPF","Valor","Número"} else None
 
 
 def examinar(dados, tipos, regras):
-    """Analise até 200 linhas distribuídas do início ao fim da seleção."""
-    if len(dados) > 200:
-        dados = dados.iloc[[i*(len(dados)-1)//199 for i in range(200)]]
+    """A amostra só sugere o formato. Os totais e erros consideram a coluna inteira."""
     observacoes, sugestoes = [], {}
+    try:
+        memoria = aprendizado.carregar()
+    except (ValueError, OSError):
+        observacoes.append("Não foi possível abrir os formatos ensinados. Usei os exemplos fictícios.")
+        memoria = []
+    from scripts.diagnostico import inspecionar, recomendar as simular
+    leitura,estrutura = inspecionar(dados,list(dados),tipos if set(dados)<=set(tipos)
+                                   else {c:tipos.get(c,"Texto") for c in dados},memoria)
+    propostos = {c:s for c,t,s,o,v in leitura}
+    for nome,(categoria,info) in estrutura.items():
+        descricao = "igual a "+info if categoria=="cópia" else info
+        observacoes.append(f"{nome} · {descricao}. Confira em Analisar colunas.")
     def recomendar(chave, explicacao):
         if not regras.get(chave, False):
             sugestoes[("regra", chave)] = (explicacao, True)
 
     if not len(dados.columns):
         return ["Marque ao menos uma coluna para analisar."], sugestoes
+    for k,n in simular(dados,list(dados),{c:s or t for c,t,s,o,v in leitura}).items():
+        recomendar(k, f"{aprendizado.OPCOES[k]} · até {n} ocorrências com os tipos sugeridos")
     if dados.duplicated().any():
         observacoes.append("Há linhas iguais nas colunas selecionadas. A limpeza compara a linha inteira antes de excluir duplicatas.")
         recomendar("remover_duplicadas", "Remover apenas duplicatas completas")
@@ -86,27 +52,30 @@ def examinar(dados, tipos, regras):
             continue
         tipo = tipos.get(nome,"Texto")
         if tipo == "Texto":
-            previsto = classificar(nome, valores.tolist())
+            previsto = propostos.get(nome)
             if previsto:
                 tipo = previsto
-                sugestoes[("tipo",nome)] = (f"{nome}  →  {tipo}  ·  formato parecido com os exemplos locais",tipo)
+                sugestoes[("tipo",nome)] = (f"{nome}  →  {tipo}  ·  formato sugerido pelo modelo local",tipo)
         if tipo in REGRAS:
             recomendar(REGRAS[tipo], {"Data":"Padronizar as datas", "CPF":"Validar e formatar CPF",
                 "Valor":"Converter os valores numéricos", "Número":"Converter os valores numéricos"}[tipo])
         invalidos = 0
         if tipo == "Data":
-            invalidos = int(motor.converter_datas(valores).isna().sum())
+            invalidos = int(motor.datas_da_fonte(valores,"Data",nome)[0].isna().sum())
         elif tipo == "CPF":
-            invalidos = int((~valores.map(motor.validar_cpf)).sum())
+            invalidos = int((~valores.map(lambda x: motor.validar_cpf(x) or bool(motor.recuperar_cpf(x)))).sum())
         elif tipo in ("Valor","Número"):
             nums = pd.to_numeric(valores.map(motor.converter_valor), errors="coerce")
             invalidos = int(nums.isna().sum())
-            if nums.notna().sum() >= 8:
-                q1, q3 = nums.quantile([.25,.75])
-                margem = (q3-q1)*1.5
-                qtd = int(((nums < q1-margem) | (nums > q3+margem)).sum())
-                if margem and qtd:
-                    observacoes.append(f"{nome} tem {qtd} valor(es) fora da faixa habitual da amostra. Podem ser legítimos. Confira a origem.")
+            grupos = []
+            if tipo=="Valor":
+                moedas,_=motor.unidades(valores, dados.get("Moeda"), nome)
+                grupos.append(moedas)
+            if motor.sgs.COLUNA in dados:
+                grupos.append(dados[motor.sgs.COLUNA])
+            qtd = len(aprendizado.extremos(nums,grupos))
+            if qtd:
+                observacoes.append(f"{nome} tem {qtd} valor(es) fora da faixa habitual. Confira a unidade.")
         if invalidos:
             observacoes.append(f"{nome} tem {invalidos} ocorrência(s) incompatíveis com o tipo {tipo}. Confira em Antes e depois após limpar.")
     return observacoes, sugestoes
@@ -138,6 +107,7 @@ def aplicar(app, mudancas):
     for (classe, campo), valor in mudancas.items():
         if classe == "tipo":
             app.tipos_colunas[campo] = valor
+            getattr(app,"omitir_colunas",{}).pop(campo,None)
         else:
             app.opcoes_limpeza[campo].set(True)
     app._invalidar_limpeza()
@@ -225,10 +195,11 @@ def abrir(app):
     from scripts.inclusao import identificar
     selecionadas = [c for c in selecionadas if not identificar(c)]
     dados = app.dados.loc[:, selecionadas]
-    obs, sugestoes = examinar(dados, app.tipos_colunas, {k:v.get() for k,v in app.opcoes_limpeza.items()})
+    regras = {k:v.get() for k,v in app.opcoes_limpeza.items()}
+    obs, sugestoes = ui.processar(app,"Analisando todas as linhas",lambda: examinar(dados,app.tipos_colunas,regras))
     janela = ui.nova_janela(app, "IA local", 720, 630)
     ui.texto(janela,"Assistente local",21,ui.CIANO,True).pack(anchor="w",padx=22,pady=(16,5))
-    ui.texto(janela, f"Formatos de {len(selecionadas)} colunas marcadas · amostra de {min(200,len(dados))} de {len(dados)} linhas originais",
+    ui.texto(janela, f"Formatos de {len(selecionadas)} colunas marcadas · {len(dados)} linhas · até {aprendizado.LIMITE} exemplos por tipo",
              13,ui.SUAVE,wraplength=600).pack(anchor="w",padx=22)
     caixa = ctk.CTkScrollableFrame(janela,fg_color=ui.FUNDO,scrollbar_button_color=ui.BORDA)
     caixa.pack(fill="both",expand=True,padx=14,pady=7)
@@ -319,7 +290,7 @@ def abrir(app):
     item("Leitura dos indicadores", True)
     item(interpretar(app))
     item("Sugestões para revisar",True)
-    item("Um classificador compara os formatos com exemplos fictícios. Pode errar. Marque só os ajustes que deseja usar.")
+    item("O modelo usa exemplos fictícios e formatos ensinados. Confira os tipos sugeridos antes de aplicar.")
     escolhas = {}
     for chave, (descricao, _) in sugestoes.items():
         opcao = tk.BooleanVar(janela,False)
@@ -328,7 +299,7 @@ def abrir(app):
     if not escolhas:
         item("Nenhuma mudança sugerida para as opções atuais.")
     item("Pontos de atenção",True)
-    for linha in obs or ["A amostra não apontou outras pendências. Confira também o restante da tabela."]:
+    for linha in obs or ["Nenhuma outra pendência identificada pelas regras desta análise."]:
         item(linha)
     def confirmar():
         marcadas = [k for k,v in escolhas.items() if v.get()]

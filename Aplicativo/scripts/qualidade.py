@@ -7,7 +7,7 @@ from dataclasses import dataclass
 # Não se calcula uma "nota de confiança" sem conhecer os valores verdadeiros.
 ORIENTACOES = {
     "cruzado": ("Pedido em mais de um arquivo", "Confira se são itens diferentes ou se o total do mesmo pedido entrou duas vezes."),
-    "magnitude": ("Valor fora do padrão", "Confira a moeda, os separadores e o documento de origem. O valor foi mantido."),
+    "magnitude": ("Valor fora do padrão", "Confira a unidade, a escala, os separadores e a origem. O valor foi mantido."),
     "valor": ("Valor não reconhecido", "O valor ficou em branco e pode faltar na soma. Confira o separador decimal e a moeda."),
     "data": ("Data para revisar", "O registro pode ficar fora do mês escolhido. Confira dia e mês ou selecione Data BR, Data Europa ou Data EUA."),
     "moeda": ("Moedas diferentes", "Separe as moedas antes de comparar valores. Não há conversão de câmbio."),

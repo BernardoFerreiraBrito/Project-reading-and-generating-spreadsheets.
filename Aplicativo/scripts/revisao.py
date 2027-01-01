@@ -38,6 +38,10 @@ def comparar(app, inicio=0, quantidade=25):
             yield linha, "Linha inteira", "Na origem", "Removida", app.excluidas[indice]
             continue
         for coluna in selecionadas:
+            if coluna not in app.dados_limpos:
+                if indice == app.dados.index[0]:
+                    yield linha, coluna, "Na origem", "Fora da cópia", "Retirada confirmada no diagnóstico"
+                continue
             antes = app.dados.at[indice, coluna]
             depois = app.dados_limpos.at[indice, coluna]
             tipo = app.tipos_colunas.get(coluna)

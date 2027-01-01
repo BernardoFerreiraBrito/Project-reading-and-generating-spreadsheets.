@@ -200,6 +200,20 @@ def ler_arquivo(caminho, aba="", permitir_primeira=False, *, limite=None, separa
         if bruto.empty:
             raise ErroLeitura("O arquivo está vazio. Escolha outra aba ou outro arquivo.")
         colunas = bruto.iloc[0].tolist()
+        if extensao in TEXTOS:
+            # Exportações de índices e separadores no fim podem deixar títulos vazios.
+            usados = set(colunas)
+            novos = []
+            for pos, titulo in enumerate(colunas):
+                if not str(titulo).strip():
+                    substituto = f"Sem título {pos + 1}"
+                    while substituto in usados:
+                        substituto += "_"
+                    usados.add(substituto)
+                    novos.append(substituto)
+                    colunas[pos] = substituto
+            if novos:
+                detalhe += f" | {len(novos)} coluna(s) sem título numeradas"
         _conferir_colunas(colunas)
         dados = bruto.iloc[1:].reset_index(drop=True).fillna("")
         dados.columns = colunas

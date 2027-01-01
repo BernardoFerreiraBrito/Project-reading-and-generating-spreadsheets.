@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import os
 import re
 import math
+from functools import lru_cache
 from datetime import datetime
 from decimal import Decimal
 from scripts.cenarios import chave, significado
@@ -295,7 +296,7 @@ def valor_vazio(valor: object) -> bool:
     return pd.isna(valor) or not str(valor).strip()
 
 
-def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, etapa=None) -> Resultado:
+def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, etapa=None, memoria=()) -> Resultado:
     """Modifica apenas a cópia. As linhas são comparadas com todas as colunas."""
     avisar = etapa or (lambda texto: None)
     avisar("Preparando uma cópia dos dados")
@@ -351,13 +352,24 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, e
                 if isinstance(valor, str) else valor
             )
 
+    from scripts import aprendizado
+    extras = {}
+    if any(regras.get(c) for c in aprendizado.OPCOES if c != "detectar_padroes"):
+        avisar("Aplicando as regras adicionais")
+        extras = aprendizado.aplicar(limpos, selecionadas, tipos, regras)
+
     if regras.get("remover_vazias", False) and not limpos.empty:
-        mascara_com_dados = limpos.apply(
-            lambda linha: any(not valor_vazio(valor) for valor in linha), axis=1
-        )
+        # Em geral a primeira coluna já resolve quase todas as linhas.
+        mascara_com_dados = pd.Series(False, index=limpos.index)
+        for coluna in limpos:
+            faltam = ~mascara_com_dados
+            if not faltam.any():
+                break
+            mascara_com_dados.loc[faltam] = ~limpos.loc[faltam, coluna].map(valor_vazio).astype(bool)
         linhas_vazias_removidas = int((~mascara_com_dados).sum())
         excluidas.update(dict.fromkeys(limpos.index[~mascara_com_dados], "Linha vazia"))
-        limpos = limpos.loc[mascara_com_dados].copy()
+        if linhas_vazias_removidas:
+            limpos = limpos.loc[mascara_com_dados].copy()
 
     cabecalhos = 0
     if regras.get("remover_duplicadas", False):
@@ -370,11 +382,13 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, e
                 mascara &= limpos[c].astype("string").str.strip().str.casefold().eq(str(c).strip().casefold()).fillna(False)
             cabecalhos = int(mascara.sum())
             excluidas.update(dict.fromkeys(limpos.index[mascara], "Cabeçalho repetido"))
-            limpos = limpos.loc[~mascara].copy()
+            if cabecalhos:
+                limpos = limpos.loc[~mascara].copy()
         total_antes = len(limpos)
         repetidas = limpos.duplicated()
         excluidas.update(dict.fromkeys(limpos.index[repetidas], "Linha duplicada"))
-        limpos = limpos.loc[~repetidas].copy()
+        if repetidas.any():
+            limpos = limpos.loc[~repetidas].copy()
         duplicadas_removidas = total_antes - len(limpos)
 
     tipos_para_padronizar = {"Nome", "Produto", "Vendedor", "Cidade"}
@@ -503,9 +517,15 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, e
                 if usar.any():
                     para_converter = original.astype(object).copy()
                     para_converter.loc[usar] = codigos[usar]+" "+original[usar].astype(str)
-            convertidos = para_converter.map(
-                lambda valor: None if valor_vazio(valor) else converter_valor(valor, coluna=coluna)
-            )
+            # Reutilize só textos idênticos desta coluna. Não retenha dados entre tarefas.
+            converter_texto = lru_cache(maxsize=4096)(
+                lambda texto: converter_valor(texto, coluna=coluna) if texto.strip() else None)
+            try:
+                convertidos = para_converter.map(
+                    lambda v: converter_texto(v) if isinstance(v,str)
+                    else None if valor_vazio(v) else converter_valor(v, coluna=coluna))
+            finally:
+                converter_texto.cache_clear()
             if usar_rh and chave(coluna) in {"salario", "salario base"}:
                 convertidos = pd.to_numeric(convertidos, errors="coerce").where(lambda s: s.gt(0))
             status_valor = pd.Series(pd.NA, index=limpos.index, dtype="object")
@@ -525,9 +545,17 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, e
 
     if regras.get("revisar_campos"):
         avisar("Buscando possíveis divergências")
-        revisar_campos(dados, limpos, tipos, selecionadas, registrar, motivos, origens)
+        revisar_campos(dados, limpos, tipos, selecionadas, registrar, motivos, origens,
+                       marcadores_limpos=regras.get("limpar_marcadores",False))
 
+    if regras.get("detectar_padroes") and not limpos.empty:
+        avisar("Verificando formatos e valores atípicos em todas as linhas")
+        def indicar(i,c,motivo):
+            if (i,c) not in motivos:
+                registrar(i,c,motivo,dados.at[i,c])
+        aprendizado.verificar(dados, limpos, selecionadas, tipos, indicar, origens, memoria)
     resumo = {
+        **extras,
         "linhas_vazias_removidas": linhas_vazias_removidas,
         "linhas_duplicadas_removidas": duplicadas_removidas,
         "cpfs_invalidos": invalidos_cpf,
@@ -545,7 +573,7 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, e
     return Resultado(limpos, resumo, problemas, motivos, excluidas)
 
 
-def revisar_campos(origem, limpos, tipos, selecionadas, registrar, motivos, origens=None):
+def revisar_campos(origem, limpos, tipos, selecionadas, registrar, motivos, origens=None, *, marcadores_limpos=False):
     """São alertas. Devoluções, brindes e descontos podem ser legítimos."""
     campos = {significado(c): c for c in selecionadas}
     selecionados = set(selecionadas)
@@ -566,6 +594,12 @@ def revisar_campos(origem, limpos, tipos, selecionadas, registrar, motivos, orig
         nome = significado(c)
         original = origem.loc[limpos.index,c]
         vazios = original.map(valor_vazio).astype(bool)
+        if marcadores_limpos:
+            from scripts.aprendizado import ERROS, reservado
+            if not reservado(c):
+                removidos = original.astype("string").str.strip().str.upper().isin(ERROS)
+                vazios |= removidos
+                original = original.mask(removidos,"")
         # Campos vazios ficam em branco. Nunca complete totais por estimativa.
         if c in (quantidade, preco, total) or tipos.get(c) in TIPOS_DATA or nome in {
                 "id pedido", "id venda", "id cliente", "id", "categoria", "contact name"}:

@@ -27,7 +27,7 @@ import customtkinter as ctk
 import pandas as pd
 
 from scripts import visual as ui
-from scripts import inclusao, diario, teclado, motor, delimitados, versao, qualidade
+from scripts import aprendizado, inclusao, diario, teclado, motor, delimitados, versao, qualidade
 from scripts.trabalhos import Historico
 from scripts.motor import sugerir_tipo, validar_cpf, formatar_cpf, converter_datas, converter_valor
 from scripts import series_sgs as sgs
@@ -469,10 +469,15 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             "padronizar_datas": "Padronizar datas e marcar inválidas",
             "converter_valores": "Converter valores em números",
             "revisar_campos": "Avisar sobre lacunas e inconsistências",
+            **aprendizado.OPCOES,
         }
+        self.omitir_colunas = getattr(self, "omitir_colunas", {})
         self.rotulos_regras = rotulos
+        ui.botao(self.lista_opcoes_limpeza, text="Analisar colunas · IA", command=self.analisar_colunas,
+                 height=32).pack(fill="x", padx=4, pady=4)
         for chave, rotulo in rotulos.items():
-            marcado = tk.BooleanVar(value=chave != "revisar_rh")
+            padrao = chave not in aprendizado.OPCOES and chave != "revisar_rh"
+            marcado = tk.BooleanVar(value=padrao or chave == "detectar_padroes")
             self.opcoes_limpeza[chave] = marcado
             controle = ui.caixa(self.lista_opcoes_limpeza, text=rotulo, variable=marcado,
                      command=self._explicar_rh if chave == "revisar_rh" else self._alterar_regras
@@ -485,6 +490,13 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         self.incluir_rh = ui.botao(self.lista_opcoes_limpeza, text="Incluir dados autodeclarados?",
                                    command=lambda: inclusao.abrir(self), height=32)
         self._mostrar_rh()
+
+    def analisar_colunas(self):
+        if self.dados is None or not any(v.get() for v in self.colunas_escolhidas.values()):
+            messagebox.showinfo("Analisar colunas", "Abra um arquivo e marque as colunas que deseja analisar.", parent=self)
+            return
+        from scripts import diagnostico
+        return diagnostico.abrir(self)
 
     def _mostrar_rh(self):
         if self.dados is not None and self.rotulo_tipo_relatorio.get() in inclusao.MODELOS:
@@ -538,6 +550,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
 
     def _ao_mudar_tipo(self, coluna: str, tipo: str) -> None:
         self.tipos_colunas[coluna] = tipo
+        self.omitir_colunas.pop(coluna, None)
         self._alterar_regras()
 
     _valor_vazio = staticmethod(motor.valor_vazio)
@@ -572,9 +585,16 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             dados = self.dados if restaurar is None else restaurar
             tipos = self.tipos_colunas.copy()
             origens, fontes = self.origens_linha, list(self.arquivos_ativos)
+            omitir = getattr(self,"omitir_colunas",{}).copy()
             def limpar_e_conferir(etapa):
                 base = correcoes.preparar(dados, alteracoes) if alteracoes is not None else dados
-                resultado = motor.limpar(base, tipos, colunas_marcadas, regras, origens, fontes, etapa=etapa)
+                try:
+                    memoria = aprendizado.carregar() if regras.get("detectar_padroes") else []
+                except (ValueError, OSError):
+                    memoria = []
+                resultado = motor.limpar(base, tipos, colunas_marcadas, regras, origens, fontes,
+                                         etapa=etapa, memoria=memoria)
+                aprendizado.retirar(base, resultado, colunas_marcadas, omitir)
                 etapa("Organizando os avisos")
                 revisao = qualidade.avaliar(resultado.motivos, resultado.dados.index, indexar=True)
                 return base, resultado, revisao, colunas_marcadas
@@ -604,7 +624,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         restaurados = resultado.resumo.get("cpfs_zeros_restaurados",0)
         datas_invalidas = resultado.resumo["datas_invalidas"]
         valores_invalidos = resultado.resumo["valores_invalidos"]
-        colunas_previa = list(colunas_marcadas)
+        colunas_previa = [c for c in colunas_marcadas if c in limpos]
         for coluna in colunas_marcadas:
             for sufixo in ("_valido", "_valida", "_moeda"):
                 coluna_status = f"{coluna}{sufixo}"
@@ -617,6 +637,8 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                   for v in limpos[c+"_moeda"].dropna().unique() if v in moedas.ACEITAS}
         aviso_moedas = ("Moedas distintas. Use o filtro Moeda no relatório para analisar cada uma. "
                         "O programa não converte câmbio.\n" if len(siglas)>1 else "")
+        detalhes = "".join(f"{k} · {v}\n" for k,v in resultado.resumo.items()
+                           if k.startswith("Colunas ") or k in aprendizado.OPCOES.values())
         resumo = (
             f"Limpeza concluída para {', '.join(self.arquivos_ativos)}.\n\n"
             f"Linhas vazias removidas: {linhas_vazias_removidas}\n"
@@ -627,7 +649,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             + ("Datas ambíguas? Ajuste o tipo em Colunas para Data BR, Data Europa ou Data EUA.\n" if datas_invalidas else "")
             + (f"Cabeçalhos repetidos removidos: {resultado.resumo['cabecalhos_removidos']}\n"
                if resultado.resumo.get("cabecalhos_removidos") else "")
-            + aviso_moedas + "O arquivo original continua intacto."
+            + detalhes + aviso_moedas + "O arquivo original continua intacto."
         )
         self.mensagem.set(
             f"Limpeza concluída. {linhas_vazias_removidas} linhas vazias e "
@@ -641,7 +663,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             if revisao.linhas:
                 messagebox.showinfo("Limpeza concluída com avisos",
                     (f"Zeros iniciais recuperados em {restaurados} CPF(s).\n" if restaurados else "") +
-                    aviso_moedas + revisao.explicar(self.origens_linha) + "\n\nVocê pode continuar. Para localizar cada aviso, "
+                    detalhes + aviso_moedas + revisao.explicar(self.origens_linha) + "\n\nVocê pode continuar. Para localizar cada aviso, "
                     "clique em Conferir linhas na prévia. O original está preservado.",
                     icon="warning", parent=self)
             else:
@@ -678,6 +700,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         novos = aplicar_mapa(self.dados, perfil, mapa)
         self._invalidar_limpeza()
         self.dados = novos
+        self.omitir_colunas = {}
         self.tipos_colunas = {nome: perfil["tipos"].get(nome, sugerir_tipo(nome))
                               for nome in novos.columns}
         self._mostrar_selecao_de_colunas(list(novos.columns))
@@ -1234,7 +1257,11 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                 tabela, descricao = ler_arquivo(caminho, aba, separador=sep, intervalo=area, conferir_areas=True)
                 fisicas = tabela.attrs.get("linhas_fisicas", ())
                 nome = tabela.attrs.get("tabela", "")
-                linhas = {i: origem_registro(caminho, nome, int(i), fisicas) for i in tabela.index}
+                if len(fisicas) == len(tabela):
+                    arquivo = Path(caminho).name
+                    linhas = {i: {"arquivo": arquivo, "linha": n} for i,n in zip(tabela.index, fisicas)}
+                else:
+                    linhas = {i: origem_registro(caminho, nome, int(i), fisicas) for i in tabela.index}
                 return tabela, linhas, descricao
             dados, origens, detalhe = ui.processar(self, "Lendo os arquivos" if conjunto else "Lendo a tabela",
                 ler, detalhe="Preparando a prévia e identificando as colunas.")
@@ -1274,6 +1301,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
     def _assumir_tabela(self, dados, fontes, origens, detalhe, conjunto=False):
         """Leituras por arquivo ou conexão seguem os mesmos passos de conferência."""
         self.dados = dados
+        self.omitir_colunas = {}
         self.opcoes_limpeza["revisar_rh"].set(False)
         self._mostrar_rh()
         self.dados_limpos = None
@@ -1301,7 +1329,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         self.botao_conferir.configure(state="normal")
         self.botao_limpar.configure(state="normal" if nomes_colunas else "disabled")
         sugestao = ("Na aba Limpeza, veja a opção Revisão de RH por matrícula."
-                    if motor.rh.aplicavel(nomes_colunas) else "Confira os tipos e marque as colunas que deseja tratar.")
+                    if motor.rh.aplicavel(nomes_colunas) else "Use Analisar colunas · IA para revisar formatos e colunas sem uso.")
         self._mostrar_rh()
         if self.rotulo_tipo_relatorio.get() in inclusao.MODELOS:
             sugestao = "Deseja incluir nome social, pronomes ou cor ou raça? Veja Limpeza ou F11."
@@ -1338,7 +1366,9 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                      cor=ui.SUAVE, wraplength=220).grid(pady=10)
             return
 
-        for i, coluna in enumerate(colunas):
+        ui.botao(self.lista_colunas,text="Analisar colunas · IA", command=self.analisar_colunas,
+                 height=32).grid(row=0,column=0,columnspan=2,sticky="ew",padx=4,pady=5)
+        for i, coluna in enumerate(colunas, 1):
             marcada = tk.BooleanVar(value=True)
             self.colunas_escolhidas[coluna] = marcada
             caixa = ui.caixa(self.lista_colunas, text=str(coluna), variable=marcada,
@@ -1361,6 +1391,9 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                 seletor.configure(state="disabled")
 
     def _alternar_coluna(self) -> None:
+        for c in list(self.omitir_colunas):
+            if not self.colunas_escolhidas[c].get():
+                del self.omitir_colunas[c]
         self._invalidar_limpeza()
         self.conferir()
 

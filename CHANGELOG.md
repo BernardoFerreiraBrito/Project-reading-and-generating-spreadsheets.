@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.6.6 · Diagnóstico de colunas e aprendizado local
+
+- Leitura em blocos, reaproveitamento da numeração física e validação de campos de todas as linhas.
+- Sugestão de tipos com exemplos fictícios e aprendizado opcional protegido pelo Windows.
+- Escolha de colunas dispensáveis na cópia, cinco regras adicionais e alertas de valores atípicos.
+
 ## 0.6.5 · Correção direta e validação de CPF
 
 - Aplicar tudo inicia a validação do lote e pede confirmação. Ver prévia é opcional.

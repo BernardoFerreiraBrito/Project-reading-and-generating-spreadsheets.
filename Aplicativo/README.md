@@ -8,6 +8,34 @@ Aplicativo local para conferir Excel, CSV, TSV, TXT, JSON e bancos locais, corri
 
 [Primeiros passos](#primeira-experiência) · [Importar](#como-importar) · [Limpeza](#como-conferir-a-limpeza) · [Painéis](#modelos-e-conferência-dos-números) · [Integração](#integrar-com-outros-sistemas)
 
+## Diagnóstico local de planilhas
+
+1. Selecione um arquivo ou uma tabela. Em **Colunas**, confirme os campos que quer analisar e clique em **Analisar colunas · IA**.
+2. Compare **Atual**, **Sugestão** e **Diagnóstico**. Escolha uma linha e altere o tipo pelo menu ou clique em **Usar tipos sugeridos**. A coluna **Ao limpar** mostra suas escolhas. Um número que representa matrícula, código ou conta deve ficar como Texto.
+3. Uma coluna pode estar vazia, ser cópia exata de outra ou conter apenas um índice sequencial de exportação. Use **Retirar da cópia** só se ela for dispensável. É possível voltar e escolher **Manter na cópia**. A retirada vale para essa tabela e é verificada novamente na limpeza. Colunas constantes ou quase vazias podem ser úteis e ficam apenas sinalizadas.
+4. Se aparecer **Limpezas sugeridas**, confira as contagens estimadas e marque as regras desejadas. Depois, use **Aplicar ajustes → Limpar**. Confira os alertas em **Conferir linhas** e salve um novo Excel.
+5. **Ensinar este tipo** é opcional. O programa guarda até 100 combinações de frequências arredondadas e tipos escolhidos, protegidas pela conta do Windows. A memória vale também para outras planilhas com formatos parecidos. Use **Esquecer formatos** para apagá-la. Isso não altera os trabalhos salvos.
+
+### Como o modelo aprende
+
+O algoritmo dos sete vizinhos mais próximos compara perfis com 320 exemplos sintéticos rotulados em dez classes. O modelo olha até 512 posições distribuídas pela coluna para reconhecer formatos. Os exemplos que você ensina têm prioridade em formatos muito semelhantes. A sugestão de tipo exige confirmação. As classes de e-mail, percentual, horário, sim/não e identificador mantêm o texto original. Formatos raros ou mistos podem escapar da amostra.
+
+Com **Detectar formatos e valores atípicos** ligado, o programa confere os campos da tabela após a limpeza. Procura incompatibilidades com o padrão detectado e valores extremos em grupos de pelo menos 12 números. Usa quartis ou, em faixas constantes, a distância até a mediana. Separa moedas identificadas, séries e arquivos quando essas informações estão disponíveis. Uma ocorrência atípica pode ser legítima. Confira a origem antes de editar. A escolha de um tipo numérico pode deixar uma entrada inválida em branco na cópia e registrá-la como problema.
+
+### Cinco regras opcionais
+
+- **Remover caracteres invisíveis** elimina três marcas de largura zero, incluindo a marca de ordem dos bytes.
+- **Ajustar espaços em números** trata casos como 25, 00 e o sinal de menos tipográfico em colunas numéricas.
+- **Padronizar domínio de e-mail** conserva a parte anterior ao @.
+- **Unificar grafias de categorias** usa a maioria absoluta entre variantes de caixa de uma mesma palavra em campos como Setor e Categoria. Em empate mantém os textos.
+- **Esvaziar marcadores de erro** troca códigos de erro de planilha como #REF! e #DIV/0! por campos vazios na cópia. Pode afetar a remoção de linhas em branco ou repetidas. Confira os originais.
+
+### Bases maiores
+
+CSV, TSV e TXT são lidos em blocos de 16.384 registros. A prévia limita a exibição a 100 linhas. O processamento mantém a tabela final, a cópia e os avisos em memória. O tamanho viável depende de colunas, textos, quantidade de erros e memória livre. O histórico protegido tem limite próprio de 128 MB. Confira a mensagem de salvamento e o limite de linhas do Excel antes de exportar.
+
+Para testar no VS Code, execute **scripts/verificar_aprendizado.py** com o Python do projeto. O teste de 18 mil linhas coloca erros depois do primeiro bloco. O teste de memória usa uma pasta temporária.
+
 ## Quando aparecer um aviso
 
 Na prévia, clique em **Conferir linhas**. A faixa indica quantas linhas precisam de atenção. Uma mesma linha pode ter vários avisos. Na central, filtre pelo motivo para ver o arquivo, a posição de origem, a coluna e a orientação. **Corrigir e validar** refaz a limpeza na cópia e remove os filtros da exportação. **Desfazer** recupera o valor anterior. O arquivo de entrada permanece intacto.
@@ -61,7 +89,7 @@ Com **Avisar sobre lacunas e inconsistências**, confira subtotais e pedidos em 
 
 O assistente reconhece frases curtas, usa exemplos fictícios e consulta os indicadores disponíveis. A comparação usa os valores exibidos no painel. Confira o período da resposta. A conversa é temporária e não aciona alterações nos dados. A interpretação tem limites de vocabulário e de filtros.
 
-## Versão 0.6.5 para Windows x64
+## Versão 0.6.6 para Windows x64
 
 Use **F1** para alto contraste, letras maiores e a opção de lembrar ajustes neste computador. **F2** descreve a etapa, **F3** lê a linha da prévia e **F10** abre o menu de ações. O funcionamento com leitores de tela externos precisa de validação adicional.
 
@@ -126,9 +154,7 @@ O seletor trabalha com uma tabela por vez. Não recebe comandos SQL livres nem p
 
 ### F9 · Assistente local
 
-Abra uma tabela e pressione **F9**. O modelo de aprendizado de máquina usa os três vizinhos mais próximos entre exemplos fictícios de formatos. Ele sugere Data, CPF, Valor ou Número quando uma coluna de texto se parece com um tipo conhecido. Os dados da planilha não são usados para treinar o modelo nem enviados para um serviço de IA. As respostas usam exemplos locais e cálculos programados, com contexto curto entre perguntas.
-
-A detecção lê até 200 linhas distribuídas pela tabela original, somente das colunas marcadas. Os avisos de campos vazios, valores extremos, formatos incompatíveis e duplicatas usam regras complementares. Valores extremos não são removidos. Confira cada sugestão, marque apenas as que quiser e use **Aplicar opções marcadas**. O programa volta à prévia. Use **Limpar** para calcular o resultado. Confira o antes e depois.
+Pressione **F9** para conversar com a planilha. As perguntas usam regras locais e cálculos programados. O assistente compartilha o modelo de formatos de **Analisar colunas · IA**. Ele mostra as sugestões para você escolher. Use **Aplicar opções marcadas** e depois **Limpar**.
 
 Depois de limpar, **F9** também apresenta uma interpretação dos indicadores da base do relatório, antes dos filtros interativos. Essa leitura usa toda a base do painel e considera o recorte exportado quando houver. O recurso não completa dados ausentes e não garante a validade de cada linha.
 
@@ -157,7 +183,7 @@ O modo escolhido vale para as próximas execuções na mesma conta do Windows. A
 
 ### Proteção do histórico e recuperação
 
-O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.6.5 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
+O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.6.6 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
 
 **Ao atualizar da versão 0.3.0 ou anterior**, feche as edições antigas e abra a versão nova. Se o banco já estava protegido, o F8 exibe o estado. Se aparecer **Proteger histórico**, o programa pausa novas gravações até você confirmar. A migração verifica o banco, cria uma cópia criptografada Antes_da_migracao com extensão .tapbak, abre e compara a cópia com o original e substitui o banco. O modo anterior é preservado. As versões antigas não abrem o histórico convertido.
 

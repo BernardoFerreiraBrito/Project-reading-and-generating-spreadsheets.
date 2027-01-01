@@ -7,7 +7,7 @@
 **Da planilha ao painel, direto no seu computador.**
 
 [![Edição Windows](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml/badge.svg)](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml)
-[![Versão](https://img.shields.io/badge/Windows_x64-v0.6.5-17365e?labelColor=10192e)](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml)
+[![Versão](https://img.shields.io/badge/Windows_x64-v0.6.6-17365e?labelColor=10192e)](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml)
 [![Licença](https://img.shields.io/badge/licença-MIT-584099?labelColor=10192e)](LICENSE)
 
 **[↓ Última versão estável para Windows x64](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./releases/latest)**　 · 　[Novidades](CHANGELOG.md)　 · 　[Manual](Aplicativo/README.md)　 · 　[Contribuir](CONTRIBUTING.md)
@@ -27,7 +27,7 @@ Você recebe arquivos de vários lugares, precisa fechar os números do mês e q
 ## Primeiro uso
 
 > [!NOTE]
-> A edição 0.6.5 está em testes internos. Com acesso ao repositório, abra [as compilações para Windows](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml), escolha uma execução recente e baixe **Windows-para-conferencia** em **Artifacts**. Extraia o ZIP de conferência e depois o ZIP do programa. A atualização automática depende de uma versão estável acessível publicamente.
+> A edição 0.6.6 está em testes internos. Com acesso ao repositório, abra [as compilações para Windows](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml), escolha uma execução recente e baixe **Windows-para-conferencia** em **Artifacts**. Extraia o ZIP de conferência e depois o ZIP do programa. A atualização automática depende de uma versão estável acessível publicamente.
 
 1. Na [página de versões](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./releases/latest), baixe o arquivo cujo nome termina em **Windows-x64.zip**. Ele inclui o Python. Você pode usar o aplicativo sem instalar Excel ou Power BI.
 2. Extraia a pasta inteira em um local novo. Abra **Task automation project.exe** e mantenha a pasta **Aplicativo** ao lado dele.
@@ -37,6 +37,10 @@ Você recebe arquivos de vários lugares, precisa fechar os números do mês e q
 
 > [!TIP]
 > Durante a leitura, o programa mostra a etapa em andamento e bloqueia uma segunda seleção. No modo iniciante, o botão da próxima etapa recebe um destaque suave. Use **F1** para ajustar a aparência e a orientação.
+
+## Analisar colunas
+
+Em **Colunas → Analisar colunas · IA**, compare os formatos sugeridos e confira colunas vazias, repetidas e índices de exportação. Escolha o que deseja retirar da cópia. O aprendizado opcional guarda padrões de formato no computador. [Entenda o modelo e as cinco novas regras de limpeza](Aplicativo/README.md#diagnóstico-local-de-planilhas).
 
 ## Painéis
 

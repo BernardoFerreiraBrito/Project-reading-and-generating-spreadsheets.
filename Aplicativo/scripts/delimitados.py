@@ -10,6 +10,12 @@ import pandas as pd
 SEPARADORES = (";", ",", "\t", "|")
 
 
+class LinhasFisicas(tuple):
+    """Só contém inteiros imutáveis. O pandas pode compartilhar a mesma numeração."""
+    def __deepcopy__(self, memo):
+        return self
+
+
 class Ambiguo(ValueError):
     """A janela pode mostrar uma prévia para cada opção antes de continuar."""
 
@@ -88,10 +94,10 @@ def ler(caminho, limite=None, separador=None):
     else:
         raise ValueError("Escolha tabulação, barra vertical, vírgula ou ponto e vírgula.")
 
-    registros, linhas = [], []
+    registros, linhas, blocos = [], [], []
     with caminho.open(encoding=codigo, newline="") as entrada:
         leitor = csv.reader(entrada, delimiter=separador, strict=True)
-        while limite is None or len(registros) <= limite:
+        while limite is None or len(linhas) < limite or not (registros or blocos):
             # Uma única observação entre aspas pode ocupar várias linhas físicas.
             inicio = leitor.line_num + 1
             try:
@@ -101,7 +107,7 @@ def ler(caminho, limite=None, separador=None):
             except csv.Error as erro:
                 raise ValueError(f"Não consegui ler o registro que começa na linha {inicio}. "
                                  "Confira as aspas e o tamanho dos campos.") from erro
-            if not registros:
+            if not blocos and not registros:
                 if _vazia(linha):
                     raise ValueError("Coloque os nomes das colunas na primeira linha.")
                 largura = len(linha)
@@ -116,8 +122,14 @@ def ler(caminho, limite=None, separador=None):
                                      f"O cabeçalho tem {largura}. Confira o separador e as aspas.")
                 linhas.append(inicio)
             registros.append(linha)
-    if not registros:
+            # Libera as listas de cada bloco enquanto a leitura prossegue.
+            if len(registros) == 16384:
+                blocos.append(pd.DataFrame(registros, dtype=str))
+                registros.clear()
+    if registros:
+        blocos.append(pd.DataFrame(registros, dtype=str))
+    if not blocos:
         raise ValueError("O arquivo está vazio. Escolha outro arquivo.")
-    bruto = pd.DataFrame(registros, dtype=str)
-    bruto.attrs["linhas_fisicas"] = tuple(linhas)
+    bruto = blocos[0] if len(blocos) == 1 else pd.concat(blocos, ignore_index=True)
+    bruto.attrs["linhas_fisicas"] = LinhasFisicas(linhas)
     return bruto, separador, codigo

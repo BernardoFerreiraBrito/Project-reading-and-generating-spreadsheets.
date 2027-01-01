@@ -17,6 +17,8 @@ MODELOS = {"Vendas", "Pessoas", "Financeiro", "Genérico", *ARQUIVOS}
 REGRAS = (
     "remover_vazias", "remover_duplicadas", "tirar_espacos", "padronizar_nomes",
     "tratar_cpf", "padronizar_datas", "converter_valores", "revisar_rh", "revisar_campos",
+    "detectar_padroes", "remover_invisiveis", "ajustar_numeros", "normalizar_email",
+    "unificar_categorias", "limpar_marcadores",
 )
 _CHAVES = {"versao", "nome", "tipos", "selecionadas", "regras", "modelo", "aba"}
 

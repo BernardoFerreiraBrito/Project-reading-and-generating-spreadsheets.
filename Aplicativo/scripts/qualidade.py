@@ -1,5 +1,5 @@
 """Explica alertas reais da seleção. Nenhum valor original entra nas mensagens."""
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 
@@ -64,6 +64,7 @@ class Revisao:
     linhas: set
     contagem: Counter
     exemplos: dict
+    indice: object = None
 
     @property
     def titulo(self):
@@ -89,9 +90,31 @@ class Revisao:
         return "\n\n".join(partes)
 
 
-def avaliar(motivos, indices, colunas=None):
+class IndiceAvisos:
+    """Uma única passagem. A central consulta páginas por fatias das listas."""
+    def __init__(self):
+        self.todos = []
+        self.grupos = defaultdict(list)
+        self.linhas = {None: 0}
+        self._vistos = defaultdict(set)
+
+    def incluir(self, i, coluna, motivo, g):
+        registro = (i, coluna, motivo, g)
+        self.todos.append(registro)
+        self.grupos[g].append(registro)
+        self._vistos[g].add(i)
+
+    def concluir(self, total):
+        self.linhas = {g: len(linhas) for g, linhas in self._vistos.items()}
+        self.linhas[None] = total
+        self._vistos.clear()
+
+
+def avaliar(motivos, indices, colunas=None, *, indexar=False):
     """Conta cada linha uma vez, mesmo com vários problemas e depois de filtrar."""
     resultado = Revisao(len(indices), set(), Counter(), {})
+    if indexar:
+        resultado.indice = IndiceAvisos()
     if not motivos or not len(indices):
         return resultado
     campos = None if colunas is None else set(colunas)
@@ -103,6 +126,10 @@ def avaliar(motivos, indices, colunas=None):
             resultado.linhas.add(i)
             resultado.contagem[g] += 1
             resultado.exemplos.setdefault(g, (i, coluna))
+            if indexar:
+                resultado.indice.incluir(i, coluna, motivo, g)
+    if indexar:
+        resultado.indice.concluir(len(resultado.linhas))
     return resultado
 
 

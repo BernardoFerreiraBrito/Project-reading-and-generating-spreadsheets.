@@ -543,20 +543,12 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
     _valor_vazio = staticmethod(motor.valor_vazio)
 
     def corrigir_celula(self, indice, coluna, valor):
-        # Só troca a base se o motor aceitar a nova limpeza. O arquivo não é regravado.
-        anterior = self.dados
         if not self.dados.index.is_unique or indice not in self.dados.index or coluna not in self.dados:
             return False
-        self.dados = anterior.copy(deep=True)
-        self.dados[coluna] = self.dados[coluna].astype(object)
-        self.dados.at[indice, coluna] = valor
-        if self.limpar_dados(silencioso=True):
-            return True
-        self.dados = anterior
-        return False
+        return self.limpar_dados(silencioso=True, alteracoes={(indice,coluna):valor})
 
-    def limpar_dados(self, silencioso=False):
-        """Aplica somente as caixas marcadas e conserva os dados originais em memória."""
+    def limpar_dados(self, silencioso=False, *, alteracoes=None, restaurar=None, simular=False):
+        """O lote é calculado uma vez. Só a confirmação publica a cópia na tela."""
         if self.dados is None:
             messagebox.showinfo("Selecione um arquivo", "Selecione e confira uma planilha antes de limpar.")
             return
@@ -576,17 +568,27 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             messagebox.showwarning("Revisão de RH", "Marque Matrícula e pelo menos uma coluna de cargo, departamento, salário ou admissão.")
             return
         try:
-            dados, tipos = self.dados, self.tipos_colunas.copy()
+            from scripts import correcoes
+            dados = self.dados if restaurar is None else restaurar
+            tipos = self.tipos_colunas.copy()
             origens, fontes = self.origens_linha, list(self.arquivos_ativos)
             def limpar_e_conferir(etapa):
-                resultado = motor.limpar(dados, tipos, colunas_marcadas, regras, origens, fontes, etapa=etapa)
-                return resultado, qualidade.avaliar(resultado.motivos, resultado.dados.index)
-            resultado, revisao = ui.processar(self, "Limpando e verificando divergências",
-                limpar_e_conferir, com_progresso=True,
-                detalhe=f"Verificando {len(dados):,} linhas em uma cópia. Seus originais estão preservados.".replace(",", "."))
+                base = correcoes.preparar(dados, alteracoes) if alteracoes is not None else dados
+                resultado = motor.limpar(base, tipos, colunas_marcadas, regras, origens, fontes, etapa=etapa)
+                etapa("Organizando os avisos")
+                revisao = qualidade.avaliar(resultado.motivos, resultado.dados.index, indexar=True)
+                return base, resultado, revisao, colunas_marcadas
+            preparado = ui.processar(self, "Validando as correções" if simular else "Limpando os dados",
+                                     limpar_e_conferir, com_progresso=True)
         except Exception as erro:
             self._mostrar_erro("Confira os tipos e as regras antes de limpar", erro)
             return
+        if simular:
+            return preparado
+        return self._receber_limpeza(*preparado, silencioso=silencioso)
+
+    def _receber_limpeza(self, base, resultado, revisao, colunas_marcadas, *, silencioso=True):
+        self.dados = base
         self.dados_exportar = self.caminho_exportado = None
         self.dados_limpos = limpos = resultado.dados
         self.resumo_limpeza = resultado.resumo
@@ -608,10 +610,10 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                 coluna_status = f"{coluna}{sufixo}"
                 if coluna_status in limpos.columns:
                     colunas_previa.append(coluna_status)
-        self._mostrar_previa(colunas_previa)
+        self._mostrar_previa(colunas_previa, revisao=revisao)
 
         from scripts import moedas
-        siglas = {v for c in colunas_marcadas if c+"_moeda" in limpos
+        siglas = set() if silencioso else {v for c in colunas_marcadas if c+"_moeda" in limpos
                   for v in limpos[c+"_moeda"].dropna().unique() if v in moedas.ACEITAS}
         aviso_moedas = ("Moedas distintas. Use o filtro Moeda no relatório para analisar cada uma. "
                         "O programa não converte câmbio.\n" if len(siglas)>1 else "")
@@ -1387,7 +1389,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             self.tabela.delete(item)
         self.tabela.configure(columns=())
 
-    def _mostrar_previa(self, colunas: list[str]) -> None:
+    def _mostrar_previa(self, colunas: list[str], *, revisao=None) -> None:
         """Mostra no máximo 100 linhas e usa o total real nos indicadores."""
         self._limpar_tabela()
         if self.dados_exportar is not None:
@@ -1404,7 +1406,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         if self.faixa_aviso is not None:
             self.faixa_aviso.destroy()
             self.faixa_aviso = None
-        self.revisao_atual = qualidade.avaliar(self.motivos, dados.index if passo >= 4 else ())
+        self.revisao_atual = revisao or qualidade.avaliar(self.motivos, dados.index if passo >= 4 else ())
         if self.revisao_atual.linhas:
             self.faixa_aviso = diario.faixa_revisao(self.area_aviso, self.revisao_atual,
                 lambda: diario.pendencias(self, indices=self.revisao_atual.linhas if self.dados_exportar is not None else None))
@@ -1435,7 +1437,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                                  fg_color=ui.SUCESSO if passo >= 4 else ui.ATIVO)
         self.texto_previa = f"{min(len(dados), 100)} de {len(dados)} linhas"
         self.legenda.configure(text=self.texto_previa)
-        previa = dados.loc[:, colunas].head(100)
+        previa = dados.head(100).loc[:, colunas]
         # Identificadores internos evitam conflitos com cabeçalhos como '#1' ou '0'.
         ids = [f"c{i}" for i in range(len(colunas))]
         self.tabela.configure(columns=ids)

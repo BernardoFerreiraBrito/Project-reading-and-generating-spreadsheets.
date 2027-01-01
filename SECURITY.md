@@ -1,6 +1,6 @@
 # Segurança e privacidade
 
-A edição 0.6.3 é para Windows x64. O programa protege o arquivo de histórico e as cópias protegidas pelo usuário. O mecanismo é a [DPAPI do Windows](https://learn.microsoft.com/pt-br/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata), no escopo do usuário. A chave não é distribuída junto com o aplicativo.
+A edição 0.6.4 é para Windows x64. O programa protege o arquivo de histórico e as cópias protegidas pelo usuário. O mecanismo é a [DPAPI do Windows](https://learn.microsoft.com/pt-br/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata), no escopo do usuário. A chave não é distribuída junto com o aplicativo.
 
 ## O que precisa de atenção
 
@@ -37,14 +37,14 @@ No VS Code, execute scripts/verificar_fase5.py com Python 3.12 e as dependência
 
 ## Origem do download
 
-O fluxo oficial gera [atestados de procedência do GitHub](https://docs.github.com/en/actions/concepts/security/artifact-attestations) para o ZIP e o EXE. A prova vincula os bytes ao fluxo e ao commit. Ela não avalia se o código está livre de falhas. A edição 0.6.3 ainda não tem assinatura Authenticode. O [SmartScreen do Windows](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) pode exibir um aviso. Mantenha as proteções ativas e interrompa a instalação se a origem não puder ser confirmada.
+O fluxo oficial gera [atestados de procedência do GitHub](https://docs.github.com/en/actions/concepts/security/artifact-attestations) para o ZIP e o EXE. A prova vincula os bytes ao fluxo e ao commit. Ela não avalia se o código está livre de falhas. A edição 0.6.4 ainda não tem assinatura Authenticode. O [SmartScreen do Windows](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) pode exibir um aviso. Mantenha as proteções ativas e interrompa a instalação se a origem não puder ser confirmada.
 
 Para conferir, salve **proveniencia.jsonl** e o ZIP da mesma Release na mesma pasta. Com GitHub CLI atualizado e autenticado, execute o exemplo Python nessa pasta. Ele consulta os serviços de verificação, sem ler planilhas.
 
 ~~~python
 import subprocess
 repo = "BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets."
-pacote = "Task-automation-project-0.6.3-Windows-x64.zip"
+pacote = "Task-automation-project-0.6.4-Windows-x64.zip"
 subprocess.run(["gh", "attestation", "verify", pacote, "--repo", repo,
                 "--bundle", "proveniencia.jsonl",
                 "--signer-workflow", repo + "/.github/workflows/windows.yml"], check=True)

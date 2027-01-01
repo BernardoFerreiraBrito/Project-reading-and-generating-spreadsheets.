@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.6.4 · Correção em lote e carregamento leve
+
+- A Central de inconsistências tem as abas Por linha e Corrigir em lote. A prévia valida as mudanças antes da confirmação e permite desfazer o conjunto.
+- Regras para datas, números e substituições de valores iguais. O cálculo de totais vazios é opcional.
+- A central reaproveita a lista de avisos e os controles. Ao avançar de página, só atualiza as 100 ocorrências visíveis.
+- O carregamento mostra uma mensagem curta e mantém o bloqueio de ações simultâneas.
+
 ## 0.6.3 · Períodos, moedas e gráficos
 
 - Filtros mensais, trimestrais e semestrais por ano, com aviso de meses sem registros.

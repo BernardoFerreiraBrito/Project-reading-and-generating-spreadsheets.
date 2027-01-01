@@ -1,6 +1,8 @@
-Task automation project 0.6.3 · BernardoFerreiraBrito · Licença MIT
+Task automation project 0.6.4 · BernardoFerreiraBrito · Licença MIT
 
 Se aparecer um aviso, clique em Conferir linhas. Veja a coluna, o motivo e o possível impacto. Corrija apenas valores confirmados na fonte.
+Em Corrigir em lote, use Ver prévia e confira as alterações antes de
+clicar em Aplicar tudo. Desfazer reverte o lote enquanto a central está aberta.
 
 TASK AUTOMATION PROJECT    |    Windows x64
 
@@ -35,7 +37,7 @@ HISTÓRICO OPCIONAL
 O salvamento vem desativado. Em F8, escolha Manual, clique em Aplicar modo
 e confirme. Use Salvar cópia para guardar um trabalho. Em Automático, as
 tabelas abertas passam a ser salvas. O banco local contém dados originais,
-inclusive colunas desmarcadas. A edição 0.6.3 protege o histórico com sua
+inclusive colunas desmarcadas. A edição 0.6.4 protege o histórico com sua
 conta do Windows. Use a mesma conta neste computador. Em F8, acesse
 Segurança e cópias para criar e conferir seu backup protegido.
 Feche versões antigas antes de migrar. Elas não abrem o banco convertido.

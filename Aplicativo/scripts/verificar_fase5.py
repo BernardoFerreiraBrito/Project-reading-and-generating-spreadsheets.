@@ -12,7 +12,7 @@ import pandas as pd
 from openpyxl import load_workbook
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts import (integracao, consultas, diario, inclusao, perfis, monitor, indicadores, motor, assistente, atualizar,
+from scripts import (correcoes, qualidade, integracao, consultas, diario, inclusao, perfis, monitor, indicadores, motor, assistente, atualizar,
                      versao, personalizar, relatorio_html, relatorio_pdf, visual)
 
 
@@ -198,6 +198,61 @@ class Teste(unittest.TestCase):
         for sigla, esperado in [("USD","USD 50,00"),("EUR","EUR 40,00")]:
             p = indicadores.analisar(df,"Financeiro",moeda=sigla)
             self.assertEqual(dict(p["cartoes"])["Lucro"],esperado)
+
+    def test_lote_e_limites_de_datas(self):
+        df = pd.DataFrame({"Date":["2025 02 23","04/05/2025","31/02/2025","31 / 12 / 2025"],
+                           "Total":["100, 35"," 10,00","−25,00","erro"],
+                           "CPF":["123"]*4}, index=[8,7,10,4])
+        t = {c:motor.sugerir_tipo(c) for c in df}
+        regras = dict(converter_valores=True,padronizar_datas=True,tratar_cpf=True,revisar_campos=True)
+        r = motor.limpar(df,t,list(df),regras)
+        idx = qualidade.avaliar(r.motivos,r.dados.index,indexar=True).indice
+        self.assertEqual(idx.linhas[None],4)
+        plano = correcoes.sugerir(df,r.dados,t,r.motivos,idx.todos)
+        self.assertEqual(plano,{(8,"Date"):"2025-02-23",(4,"Date"):"2025-12-31",
+                                (8,"Total"):"100,35",(10,"Total"):"-25,00"})
+        novo = correcoes.preparar(df,plano)
+        self.assertEqual(df.at[8,"Total"],"100, 35")
+        self.assertEqual(novo.at[7,"Date"],"04/05/2025")
+        self.assertEqual(novo.at[10,"Date"],"31/02/2025")
+        self.assertEqual(novo["CPF"].tolist(),["123"]*4)
+        for ordem, data in zip(correcoes.ORDENS[1:],["2025-05-04","2025-04-05"]):
+            sugestoes = correcoes.sugerir(df,r.dados,t,r.motivos,idx.grupos["data"],ordem=ordem)
+            self.assertEqual(sugestoes[7,"Date"],data)
+            self.assertFalse(any(c=="Total" for i,c in sugestoes))
+        with self.assertRaises(ValueError):
+            correcoes.substituir(df,t,idx.todos,idx.grupos["cpf"][0],"123456789")
+
+    def test_lote_de_totais_exige_escolha(self):
+        df = pd.DataFrame({"Quantidade":["2","1","3","4"],"Preço":["10,20","5,00","","2"],
+                           "Total":["","77,00","","erro"]})
+        t = {c:motor.sugerir_tipo(c) for c in df}
+        regras = dict(converter_valores=True,revisar_campos=True)
+        def sugestoes(totais):
+            r = motor.limpar(df,t,list(df),regras)
+            lista = qualidade.avaliar(r.motivos,r.dados.index,indexar=True).indice.todos
+            return correcoes.sugerir(df,r.dados,t,r.motivos,lista,totais=totais)
+        self.assertEqual(sugestoes(False),{})
+        self.assertEqual(sugestoes(True),{(0,"Total"):"20,40"})
+        df.at[0,"Preço"] = "USD 10,20"
+        df.at[1,"Total"] = "EUR 77,00"
+        self.assertFalse(sugestoes(True))
+
+    def test_lote_substituicao_com_recorte(self):
+        df = pd.DataFrame({"Total":["xx"]*215+["xy"],"Valor":["xx"]*216})
+        t = {c:"Valor" for c in df}
+        r = motor.limpar(df,t,list(df),dict(converter_valores=True))
+        itens = qualidade.avaliar(r.motivos,df.index[5:],indexar=True).indice.todos
+        plano = correcoes.substituir(df,t,itens,itens[0],"15,00")
+        self.assertEqual(len(plano),210)
+        resultado = correcoes.preparar(df,plano)
+        self.assertEqual(resultado.iloc[0,0],"xx")
+        self.assertEqual(resultado.iloc[214,0],"15,00")
+        self.assertEqual(resultado.iloc[215,0],"xy")
+        pd.testing.assert_series_equal(df["Valor"],resultado["Valor"])
+        with self.assertRaises(ValueError):
+            correcoes.preparar(df,{(0,"Total"):1,(300,"Total"):1})
+        self.assertEqual(df.at[0,"Total"],"xx")
 
     def test_cadastro_referencia(self):
         ref=pd.DataFrame({"ID":["001","002"],"Cidade":["Cidade A","Cidade B"]})

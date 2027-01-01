@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 from zipfile import BadZipFile, ZipFile
 
-VERSAO = "0.6.3"
+VERSAO = "0.6.4"
 PRODUTO = "Task automation project"
 SISTEMA = "Windows x64"
 MANIFESTO = "Aplicativo/versao.json"

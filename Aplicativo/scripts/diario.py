@@ -4,7 +4,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 import tkinter as tk
 import customtkinter as ctk
-from scripts import perfis, leitura, motor, qualidade, visual as ui
+from scripts import correcoes, perfis, leitura, motor, qualidade, visual as ui
 from scripts.painel_local import tabela, frase
 
 
@@ -285,14 +285,34 @@ def faixa_revisao(pai, revisao, acao):
 
 
 def pendencias(app, *, indices=None, pai=None, retirar=None):
-    """Acesso direto à origem. Dentro de um relatório ou exportação a consulta é só para leitura."""
+    """Paginação local. No relatório e na exportação a central fica em modo de consulta."""
+    if getattr(app, "ocupado", False):
+        return
     if app.dados_limpos is None:
         return messagebox.showinfo("Central", "Use Limpar para calcular as ocorrências.", parent=app)
-    leitura = pai is not None
-    instrucao = ("Confira as linhas desta seleção. Para corrigir, volte à prévia e clique em Conferir linhas."
-                 if leitura else "Cada correção refaz a limpeza da cópia e desfaz os filtros de exportação. "
-                 "Confira a origem antes de alterar um valor.")
-    j, area = janela(app, "Central de inconsistências", instrucao)
+    consulta = pai is not None
+    if not consulta and indices is None and app.dados_exportar is not None:
+        indices = app.dados_exportar.index
+    instrucao = ("Para corrigir, volte à prévia e clique em Conferir linhas." if consulta else
+                 "As correções atualizam a cópia de trabalho e limpam os filtros de exportação. "
+                 "O arquivo original permanece intacto.")
+    # Mostre o aviso logo no primeiro desenho. Em telas pequenas ou ampliadas
+    # a rolagem continua disponível para chegar aos comandos inferiores.
+    j = ui.nova_janela(app, "Central de inconsistências", 920, 740)
+    carregando = tk.Label(j, text="Carregando avisos…", fg=ui.TEXTO, bg=ui.FUNDO,
+                          font=("Segoe UI", -ui.tamanho_px(16), "bold"))
+    carregando.place(relx=.5,rely=.5,anchor="center")
+    j.update_idletasks()
+    ui.texto(j,"Central de inconsistências",22,negrito=True).pack(anchor="w",padx=21,pady=(12,5))
+    escala = j._get_window_scaling()
+    if (j.winfo_screenheight() - 90 >= 740 * escala and
+            j.winfo_screenwidth() - 30 >= 920 * escala and ui.TAMANHO == 100):
+        area = ctk.CTkFrame(j,fg_color=ui.PAINEL)
+        j.minsize(920,740)
+    else:
+        area = ctk.CTkScrollableFrame(j,fg_color=ui.PAINEL)
+    area.pack(fill="both",expand=True,padx=16,pady=(0,12))
+    frase(area,instrucao,ui.SUAVE)
     if pai is not None:
         j.transient(pai)
         def devolver(e):
@@ -300,137 +320,309 @@ def pendencias(app, *, indices=None, pai=None, retirar=None):
                 pai.grab_set()
                 pai.focus_set()
         j.bind("<Destroy>", devolver, add="+")
-    conteudo = ctk.CTkFrame(area, fg_color=ui.PAINEL)
-    conteudo.pack(fill="x")
-    desfazer = []
+    todos = "Todos os motivos"
+    historico = []
     pagina = 0
-    grupo = "Todos os motivos"
     tamanho = 100
+    indice = None
+    itens = []
+    lote = []
+    grupo = None
+    grupos = {}
+    modo_lote = None
 
-    def mostrar():
-        nonlocal pagina, grupo
-        for filho in conteudo.winfo_children():
-            filho.destroy()
-        itens = []
-        grupos = {}
-        for (i, c), avisos in app.motivos.items():
-            if indices is not None and i not in indices:
-                continue
-            for aviso in avisos:
-                nome, orientacao = qualidade.ORIENTACOES[qualidade.grupo(aviso)]
-                grupos[nome] = orientacao
-                itens.append((i, c, aviso, nome))
-        if grupo not in grupos:
-            grupo = "Todos os motivos"
-        if not itens:
-            frase(conteudo, "Nenhuma ocorrência em aberto para as regras escolhidas.", ui.VERDE, True)
-            if desfazer:
-                def restaurar():
-                    i, c, valor = desfazer[-1]
-                    if app.corrigir_celula(i, c, valor):
-                        desfazer.pop()
-                        mostrar()
-                botao(linha(conteudo), "Desfazer", restaurar)
+    def origem(i):
+        fonte = app.origens_linha.get(i, {})
+        arquivo = app.arquivos_ativos[0] if len(app.arquivos_ativos) == 1 else "Tabela"
+        return fonte.get("arquivo", arquivo), fonte.get("linha", i+2)
+
+    def selecionado():
+        escolha = grade.selection()
+        return lote[grade.index(escolha[0])] if escolha and lote else (None,)*4
+
+    def preencher(*_):
+        i,c,aviso,g = selecionado()
+        if i is None:
             return
-        def escolher(novo):
-            nonlocal pagina, grupo
-            pagina, grupo = 0, novo
-            mostrar()
-        def mover(delta):
-            nonlocal pagina
-            pagina += delta
-            mostrar()
-        if grupo in grupos:
-            itens = [item for item in itens if item[3] == grupo]
-        ultima = (len(itens)-1) // tamanho
-        pagina = min(max(pagina, 0), ultima)
-        inicio = pagina * tamanho
-        lote = itens[inicio:inicio+tamanho]
-        frase(conteudo, f"{qualidade.numero(len(itens))} aviso(s) em "
-              f"{qualidade.numero(len({t[0] for t in itens}))} linha(s)  ·  Página {pagina+1} de {ultima+1}", ui.CIANO, True)
-        nav = linha(conteudo)
-        filtro = ui.menu(nav, values=["Todos os motivos", *sorted(grupos)], width=ui.tamanho_px(235), command=escolher)
-        filtro.set(grupo)
-        filtro.pack(side="left", padx=(0, 10))
-        if pagina:
-            botao(nav, "Anterior", lambda: mover(-1))
-        if pagina < ultima:
-            botao(nav, "Próxima", lambda: mover(1))
-        def origem(i):
-            fonte = app.origens_linha.get(i, {})
-            arquivo = app.arquivos_ativos[0] if len(app.arquivos_ativos) == 1 else "Tabela"
-            return fonte.get("arquivo", arquivo), fonte.get("linha", i + 2)
-        grade = tabela(conteudo, [("Origem", 208), ("Linha", 70), ("Campo", 156), ("Motivo", 350)],
-                       [(*origem(i), c, motivo) for i, c, motivo, _ in lote], 7)
-        detalhe = frase(conteudo, "Escolha a linha com as setas ou com o mouse.")
-        dica = frase(conteudo, "", ui.LARANJA, True)
-        edicao = linha(conteudo)
-        if not leitura:
-            campo = ui.entrada(edicao, placeholder_text="Novo valor")
-            campo.pack(side="left", fill="x", expand=True, padx=(0, 10))
-            campo.nome_acessivel = "Valor corrigido"
-
-        def selecionado():
-            return lote[grade.index(grade.selection()[0])] if grade.selection() else (None,)*4
-
-        def preencher(*_):
-            i, c, aviso, nome = selecionado()
-            if i is None:
-                return
-            arq, linha_fonte = origem(i)
-            detalhe.configure(text=f"{arq}  ·  linha {linha_fonte}  ·  {c}\n{aviso}")
-            dica.configure(text=grupos[nome])
-            if leitura:
-                return
+        arq, numero = origem(i)
+        detalhe.configure(text=f"{arq}  ·  linha {numero}  ·  {c}\n{aviso}")
+        dica.configure(text=qualidade.ORIENTACOES[g][1])
+        if not consulta:
             campo.configure(state="normal")
             campo.delete(0, "end")
-            if c not in app.dados:
-                campo.configure(state="disabled")
-                return
-            campo.insert(0, texto(app.dados.at[i, c]))
-
-        def aplicar(voltar=False):
-            if voltar:
-                if not desfazer:
-                    return
-                i, c, novo = desfazer[-1]
+            if c in app.dados:
+                campo.insert(0, texto(app.dados.at[i,c]))
             else:
-                i, c, _, _ = selecionado()
-                if c not in app.dados:
-                    return
-                novo = campo.get()
-                if not novo and not messagebox.askyesno("Esvaziar", "Deixar esta célula vazia?", parent=j):
-                    return
-            antes = app.dados.at[i, c]
-            if app.corrigir_celula(i, c, novo):
-                if voltar:
-                    desfazer.pop()
-                else:
-                    desfazer.append((i, c, antes))
-                mostrar()
+                campo.configure(state="disabled")
 
-        grade.bind("<<TreeviewSelect>>", preencher)
-        grade.selection_set(grade.get_children()[0])
-        preencher()
-        if not leitura:
-            botao(edicao, "Corrigir e validar", aplicar, True)
-            if desfazer:
-                botao(edicao, "Desfazer", lambda: aplicar(True))
-        if retirar is not None:
-            def excluir_do_painel():
-                i, c, _, _ = selecionado()
-                if i is None:
-                    return
-                arq, numero = origem(i)
-                if messagebox.askokcancel("Retirar do painel", f"{arq}  ·  linha {numero}\n"
-                        "Retirar esta linha inteira somente deste painel e de seus relatórios? "
-                        "O Excel continua intacto. Use Reincluir para desfazer.", parent=j, default="cancel"):
-                    j.destroy()
-                    retirar(i)
-            botao(edicao, "Retirar do painel", excluir_do_painel)
-        botao(edicao, "Fechar", j.destroy)
-    mostrar()
+    def exibir(delta=0):
+        nonlocal pagina, lote
+        ultima = max(0,(len(itens)-1)//tamanho)
+        pagina = min(max(pagina+delta,0),ultima)
+        lote = itens[pagina*tamanho:(pagina+1)*tamanho]
+        status.configure(text=(f"{qualidade.numero(len(itens))} aviso(s) em "
+            f"{qualidade.numero(indice.linhas[grupo])} linha(s)  ·  Página {pagina+1} de {ultima+1}"
+            if itens else "Nenhuma ocorrência em aberto para as regras escolhidas."))
+        anterior.configure(state="normal" if pagina else "disabled")
+        proxima.configure(state="normal" if pagina < ultima else "disabled")
+        # Um clique substitui somente os registros visíveis. A grade e os filtros ficam.
+        grade.delete(*grade.get_children())
+        for pos,(i,c,motivo,_) in enumerate(lote):
+            grade.insert("", "end", values=(*origem(i),c,motivo), tags=("par",) if pos%2 else ())
+        if lote:
+            primeiro = grade.get_children()[0]
+            grade.selection_set(primeiro)
+            grade.focus(primeiro)
+            grade.yview_moveto(0)
+            preencher()
+
+    def filtrar(nome):
+        nonlocal grupo, itens, pagina
+        grupo, pagina = grupos.get(nome), 0
+        itens = indice.todos if grupo is None else indice.grupos[grupo]
+        exibir()
+        if modo_lote is not None:
+            alternar("Corrigir em lote")
+
+    def atualizar(mensagem=""):
+        nonlocal indice, grupos, itens, grupo
+        revisao = app.revisao_atual
+        if indices is None and revisao.indice is not None:
+            indice = revisao.indice
+        else:
+            # Histórico antigo ou subconjunto do relatório. Calcule apenas uma vez.
+            selecao = app.dados_limpos.index if indices is None else indices
+            motivos = app.motivos
+            indice = ui.processar(app, "Carregando avisos",
+                lambda: qualidade.avaliar(motivos, selecao, indexar=True).indice)
+            if indices is None:
+                revisao.indice = indice
+        grupos = {qualidade.ORIENTACOES[g][0]:g for g in indice.grupos}
+        if grupo not in indice.grupos:
+            grupo = None
+        itens = indice.todos if grupo is None else indice.grupos[grupo]
+        filtro.configure(values=[todos, *sorted(grupos)])
+        filtro.set(todos if grupo is None else qualidade.ORIENTACOES[grupo][0])
+        if not consulta:
+            voltar.configure(state="normal" if historico else "disabled")
+            abas.configure(state="normal" if itens else "disabled")
+            abas.set("Por linha")
+        retorno.configure(text=mensagem)
+        alternar("Por linha")
+        exibir()
+
+    def guardar(antes):
+        historico.append(antes)
+        del historico[:-10]
+
+    def aplicar():
+        i,c,_,_ = selecionado()
+        if c not in app.dados:
+            return
+        novo = campo.get()
+        if not novo and not messagebox.askyesno("Esvaziar", "Deixar esta célula vazia?", parent=j):
+            return
+        antes = app.dados
+        if app.corrigir_celula(i,c,novo):
+            guardar(antes)
+            atualizar("Alteração aplicada. Confira os avisos restantes.")
+
+    def desfazer():
+        if historico and app.limpar_dados(silencioso=True, restaurar=historico[-1]):
+            historico.pop()
+            atualizar("Última alteração desfeita.")
+
+    def excluir_do_painel():
+        i,_,_,_ = selecionado()
+        if i is None:
+            return
+        arq, numero = origem(i)
+        if messagebox.askokcancel("Retirar do painel", f"{arq}  ·  linha {numero}\n"
+                "Retirar esta linha inteira somente deste painel e de seus relatórios? "
+                "O Excel continua intacto. Use Reincluir para desfazer.", parent=j, default="cancel"):
+            j.destroy()
+            retirar(i)
+
+    def alternar(aba):
+        nonlocal modo_lote
+        modo_anterior = modo_lote is not None
+        if modo_anterior:
+            modo_lote.destroy()
+            modo_lote = None
+        por_linha.pack_forget()
+        if not itens:
+            return
+        if aba == "Por linha":
+            por_linha.pack(fill="x")
+            if modo_anterior:
+                exibir()
+        else:
+            anterior.configure(state="disabled")
+            proxima.configure(state="disabled")
+            status.configure(text=f"{qualidade.numero(len(itens))} aviso(s)  ·  Todas as páginas do filtro")
+            modo_lote = ctk.CTkFrame(area,fg_color=ui.PAINEL)
+            modo_lote.pack(fill="x")
+            _aba_lote(modo_lote, app, j, itens, selecionado(), origem, guardar, atualizar)
+
+    topo = linha(area)
+    if not consulta:
+        abas = ctk.CTkSegmentedButton(topo, values=["Por linha","Corrigir em lote"],
+                    command=alternar, font=ui.fonte(14,True), height=36,
+                    fg_color=ui.BORDA, text_color=ui.TEXTO, unselected_color=ui.CAMPO,
+                    unselected_hover_color=ui.HOVER, selected_color=ui.ATIVO, selected_hover_color=ui.HOVER)
+        abas.nome_acessivel = "Forma de correção"
+        abas.pack(side="left",padx=(0,14))
+        voltar = botao(topo, "Desfazer", desfazer)
+    botao(topo, "Fechar", j.destroy)
+    retorno = frase(area,"",ui.VERDE,True)
+    nav = linha(area)
+    filtro = ui.menu(nav,values=[todos],width=ui.tamanho_px(244),command=filtrar)
+    filtro.nome_acessivel = "Filtrar por motivo"
+    filtro.pack(side="left",padx=(0,10))
+    anterior = botao(nav, "Anterior", lambda: exibir(-1))
+    proxima = botao(nav, "Próxima", lambda: exibir(1))
+    status = frase(area, "Carregando avisos…", ui.CIANO, True)
+    por_linha = ctk.CTkFrame(area,fg_color=ui.PAINEL)
+    grade = tabela(por_linha,[("Origem",208),("Linha",70),("Campo",156),("Motivo",350)],[],6)
+    grade.bind("<<TreeviewSelect>>", preencher)
+    detalhe = frase(por_linha,"Escolha a linha com as setas ou com o mouse.")
+    dica = frase(por_linha,"",ui.LARANJA,True)
+    edicao = linha(por_linha)
+    if not consulta:
+        campo = ui.entrada(edicao,placeholder_text="Novo valor")
+        campo.pack(side="left",fill="x",expand=True,padx=(0,10))
+        campo.nome_acessivel = "Valor corrigido"
+        botao(edicao,"Corrigir e validar",aplicar,True)
+    elif retirar is not None:
+        botao(edicao,"Retirar do painel",excluir_do_painel)
+    atualizar()
+    carregando.destroy()
     return j
+
+
+def _aba_lote(area, app, j, itens, selecionado, origem, guardar, atualizar):
+    """Valida a cópia antes da confirmação. Mudar a regra invalida a prévia."""
+    i, c, motivo, _ = selecionado
+    ajustavel = c in app.dados
+    estado = {}
+    tipos = {nome: app.tipos_colunas[nome] for nome, marcada in app.colunas_escolhidas.items() if marcada.get()}
+    dados = app.dados
+    limpos, motivos = app.dados_limpos, app.motivos
+    totais = tk.BooleanVar(j,False)
+    troca = tk.StringVar(j,"")
+
+    def invalidar(*_):
+        estado.clear()
+        confirmar.configure(state="disabled")
+        for filho in resultado.winfo_children():
+            filho.destroy()
+        resumo.configure(text="Confira a prévia antes de aplicar. Casos sem uma regra clara ficam para revisão.")
+
+    def liberar(e):
+        if e.widget == area:
+            estado.clear()
+            if rastreio:
+                troca.trace_remove("write", rastreio)
+    # CTkFrame.bind escuta o canvas interno. O descarte é do quadro inteiro.
+    tk.Misc.bind(area,"<Destroy>",liberar,add="+")
+
+    def mudar(modo):
+        invalidar()
+        automatico.pack_forget()
+        repetidos.pack_forget()
+        (automatico if modo == correcoes.AUTO else repetidos).pack(fill="x")
+
+    def prever():
+        invalidar()
+        regra, novo, ordem_data, calcular = modo.get(), troca.get(), ordem.get(), totais.get()
+        def montar():
+            if regra == correcoes.IGUAIS:
+                return correcoes.substituir(dados,tipos,itens,selecionado,novo)
+            return correcoes.sugerir(dados,limpos,tipos,motivos,itens,ordem=ordem_data,totais=calcular)
+        try:
+            plano = ui.processar(app,"Preparando as correções",montar)
+        except ValueError as erro:
+            resumo.configure(text=str(erro))
+            return
+        if not plano:
+            resumo.configure(text="Nenhuma alteração segura neste filtro. Para corrigir um erro repetido, "
+                             "escolha um exemplo em Por linha e use Substituir valores iguais.")
+            return
+        preparado = app.limpar_dados(silencioso=True,alteracoes=plano,simular=True)
+        if preparado is None:
+            return
+        _, teste, revisao, _ = preparado
+        if regra == correcoes.IGUAIS and any((i,c) in teste.motivos and
+                any(m.startswith(("Data impossível","Data ambígua","Valor não reconhecido","Moeda ausente",
+                                  "Salário inválido","E-mail com","Telefone fora")) for m in teste.motivos[i,c])
+                for i,c in plano):
+            resumo.configure(text="O novo valor ainda apresenta erro. Confira o tipo e o formato da coluna.")
+            return
+        removidas = len(limpos.index.difference(teste.dados.index))
+        n = len(plano)
+        alertas = sum(revisao.contagem.values())
+        mensagem = (f"{qualidade.numero(n)} célula(s) em {qualidade.numero(len({k[0] for k in plano}))} linha(s). "
+                    f"Após a limpeza, a base terá {qualidade.numero(alertas)} aviso(s).")
+        if removidas:
+            mensagem += f" A limpeza também removerá {removidas} linha(s) antes presentes."
+        resumo.configure(text=mensagem)
+        from itertools import islice
+        exemplos = [(*origem(idx),col,texto(dados.at[idx,col]) or "(vazio)",valor)
+                    for (idx,col),valor in islice(plano.items(),20)]
+        frase(resultado,f"Amostra de {len(exemplos)} de {qualidade.numero(n)} alterações. O lote inclui todas as páginas do filtro.")
+        tabela(resultado,[("Origem",156),("Linha",72),("Campo",155),("Antes",180),("Depois",180)],exemplos,4)
+        estado.update(preparado=preparado,mensagem=mensagem,n=n)
+        confirmar.configure(state="normal")
+
+    def aplicar():
+        if not estado or app.dados is not dados or app.motivos is not motivos:
+            invalidar()
+            return
+        if not messagebox.askokcancel("Aplicar correções em lote",estado["mensagem"] +
+                "\n\nAplicar todas as alterações previstas na cópia de trabalho? "
+                "Use Desfazer nesta janela para reverter o lote.",parent=j,default="cancel"):
+            return
+        n = estado["n"]
+        if app._receber_limpeza(*estado["preparado"]):
+            guardar(dados)
+            atualizar(f"Lote aplicado a {qualidade.numero(n)} célula(s). Desfazer reverte o lote inteiro.")
+
+    faixa = linha(area)
+    modo = ui.menu(faixa, values=[correcoes.AUTO,correcoes.IGUAIS] if ajustavel else [correcoes.AUTO],
+                   width=ui.tamanho_px(222),command=mudar)
+    modo.nome_acessivel = "Regra do lote"
+    modo.pack(side="left",padx=(0,12))
+    botao(faixa,"Ver prévia",prever)
+    confirmar = botao(faixa,"Aplicar tudo",aplicar,True)
+    opcoes = ctk.CTkFrame(area,fg_color=ui.PAINEL)
+    opcoes.pack(fill="x")
+    automatico = ctk.CTkFrame(opcoes,fg_color=ui.PAINEL)
+    frase(automatico,"Ajusta datas reconhecíveis e espaços ou sinal de menos em números. "
+          "Não inventa dados pessoais nem substitui totais já preenchidos.",ui.SUAVE)
+    datas = linha(automatico)
+    ui.texto(datas,"Datas ambíguas").pack(side="left",padx=(0,12))
+    ordem = ui.menu(datas,values=list(correcoes.ORDENS),width=ui.tamanho_px(200),command=invalidar)
+    ordem.nome_acessivel = "Ordem das datas ambíguas"
+    ordem.pack(side="left")
+    if all(correcoes._campos_total(tipos)):
+        ui.caixa(automatico,text="Preencher totais vazios com quantidade × preço unitário",
+                 variable=totais,command=invalidar).pack(anchor="w",padx=14,pady=3)
+        frase(automatico,"Marque apenas se não houver descontos, frete ou impostos a acrescentar.",ui.LARANJA)
+    repetidos = ctk.CTkFrame(opcoes,fg_color=ui.PAINEL)
+    rastreio = None
+    if ajustavel:
+        valor = texto(dados.at[i,c]) or "(vazio)"
+        frase(repetidos,f"{c}   ·   {motivo}\nA troca vale apenas para o mesmo campo, motivo e valor de origem.",ui.SUAVE)
+        substituir = linha(repetidos)
+        ui.texto(substituir,"Trocar "+valor[:32]+" por",wraplength=ui.tamanho_px(290)).pack(side="left",padx=(0,12))
+        entrada = ui.entrada(substituir,textvariable=troca)
+        entrada.nome_acessivel = "Novo valor para as ocorrências iguais"
+        entrada.pack(side="left",fill="x",expand=True)
+        rastreio = troca.trace_add("write",invalidar)
+    resumo = frase(area,"",ui.LARANJA,True)
+    resultado = ctk.CTkFrame(area,fg_color=ui.PAINEL)
+    resultado.pack(fill="x")
+    mudar(correcoes.AUTO)
 
 
 def abrir(app):
@@ -446,7 +638,7 @@ def abrir(app):
         botao(linha(quadro), nome, lambda: executar(acao))
         frase(quadro, descricao, ui.SUAVE)
     opcao("Comparar versões", "Compare por ID ou valide as linhas com um cadastro de referência.", comparar_tela)
-    opcao("Central de inconsistências", "Confira e corrija as ocorrências por linha de origem.", pendencias)
+    opcao("Central de inconsistências", "Corrija uma linha ou aplique várias correções de uma vez.", pendencias)
     opcoes_extras(app, opcao)
     salvos = {p["nome"]: p for p in perfis.listar_perfis()}
     for nome in favoritos():

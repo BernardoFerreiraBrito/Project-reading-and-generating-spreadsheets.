@@ -18,6 +18,16 @@ Durante a exportação, consulte os avisos antes de filtrar. Depois de salvar, a
 
 A opção **Avisar sobre lacunas e inconsistências** também aponta uma possível mistura de formatos quando uma coluna de texto tem ao menos dez campos preenchidos e 90% ou mais parecem números. O programa mantém o texto para conferência. Essa regra é um indício, não mede a precisão da tabela. Quando uma informação parece válida, compare com um cadastro de referência usando F11.
 
+## Correções em lote
+
+1. Depois de **Limpar**, abra **Conferir linhas** ou **F11 → Central de inconsistências**. A central aberta pelo relatório ou pela exportação é de consulta. Para editar, volte à janela principal.
+2. Filtre pelo motivo ou mantenha **Todos os motivos**. Clique em **Corrigir em lote**. A seleção inclui todas as páginas do filtro. Se você abriu a central depois de filtrar uma exportação, as sugestões respeitam as linhas selecionadas na abertura.
+3. **Ajustes de formato** procura números com espaços indevidos, sinais de menos tipográficos e datas com separadores irregulares. Por exemplo, transforma “100, 35” em “100,35”. Uma data impossível continua em revisão. Para datas ambíguas, indique **Dia / mês** ou **Mês / dia** somente se a mesma ordem servir para todos os arquivos selecionados.
+4. Em vendas com quantidade, preço unitário e total reconhecidos, a opção de calcular totais vazios começa desligada. Só marque se preço × quantidade representar o total sem nenhum outro ajuste. Totais preenchidos, inclusive os divergentes, ficam como estão. Revise valores com moedas diferentes separadamente.
+5. Para trocar o mesmo erro repetido, marque um exemplo em **Por linha**, entre em **Corrigir em lote** e escolha **Substituir valores iguais**. Digite o valor verificado. O lote considera a mesma coluna, o mesmo motivo e o mesmo valor de origem. Campos em branco contam como iguais. Evite preencher dados pessoais em massa. CPFs e identificadores comuns exigem conferência individual.
+6. Use **Ver prévia**. O programa valida a cópia inteira e exibe até 20 exemplos. Confira o total de células, os avisos restantes e se alguma linha será removida pelas regras ativas, como a de duplicatas. Mudar uma opção invalida a prévia. Clique em **Aplicar tudo** e confirme para atualizar a cópia.
+7. **Desfazer** recupera o lote inteiro. As últimas dez ações ficam disponíveis enquanto a central estiver aberta. Após corrigir ou desfazer, refaça os filtros e salve um novo Excel. A correção não regrava o arquivo de origem nem uma exportação anterior.
+
 ## Moedas e períodos
 
 1. Em **Conferir**, verifique o tipo das colunas. **Data EUA** lê 03/04/2025 como 4 de março. **Data BR** e **Data Europa** leem 3 de abril. No automático, o programa busca datas que só admitem uma das duas ordens, por arquivo e padrão. Com um título em português e sem outra evidência, pressupõe dia primeiro. Com um título genérico em inglês, uma data ambígua fica para revisão. Ano primeiro, como 2025-04-03, evita essa dúvida.
@@ -35,7 +45,7 @@ Com **Avisar sobre lacunas e inconsistências**, confira subtotais e pedidos em 
 
 ## Recursos de leitura e conferência
 
-- Ao abrir ou juntar arquivos, acompanhe a etapa atual. Operações rápidas dispensam a animação. No modo iniciante, o próximo botão recebe destaque. O alto contraste mantém a indicação sem pulsar.
+- Ao abrir ou juntar arquivos, acompanhe a etapa atual. Uma mensagem simples aparece nas tarefas demoradas. Os botões principais ficam bloqueados até a conclusão. No modo iniciante, o próximo botão recebe destaque. O alto contraste mantém a indicação sem pulsar.
 - Em **Conferir**, revise as datas. Use **Data BR** ou **Data Europa** para dia/mês, **Data EUA** para mês/dia e **Data Excel** para números de série do calendário de 1900. Sem indicação suficiente, o modo automático pode deixar datas para revisão. Para manter horas, escolha **Texto**.
 - Ao limpar, marque **Avisar sobre lacunas e inconsistências**. Veja no **F11** os campos sem informação, possíveis devoluções, códigos repetidos e diferenças entre quantidade × preço e total. Descontos e brindes podem explicar alguns alertas.
 - Em **F11 → Comparar versões → Validar com referência**, selecione um cadastro correto, a aba e a chave. A referência deve ter um identificador único por registro. Confira valores diferentes, códigos ausentes e duplicatas. A comparação não edita os arquivos.
@@ -49,7 +59,7 @@ Com **Avisar sobre lacunas e inconsistências**, confira subtotais e pedidos em 
 
 O assistente reconhece frases curtas, usa exemplos fictícios e consulta os indicadores disponíveis. A comparação usa os valores exibidos no painel. Confira o período da resposta. A conversa é temporária e não aciona alterações nos dados. A interpretação tem limites de vocabulário e de filtros.
 
-## Versão 0.6.3 para Windows x64
+## Versão 0.6.4 para Windows x64
 
 Use **F1** para alto contraste, letras maiores e a opção de lembrar ajustes neste computador. **F2** descreve a etapa, **F3** lê a linha da prévia e **F10** abre o menu de ações. O funcionamento com leitores de tela externos precisa de validação adicional.
 
@@ -59,7 +69,7 @@ Use **F1** para alto contraste, letras maiores e a opção de lembrar ajustes ne
 |---|---|
 | **F11 · Comparar versões** | Abra a base atual, escolha a anterior e selecione uma chave única, como matrícula. Confira registros incluídos, removidos e alterados. Salve as diferenças em Excel. |
 | **F4 · Favoritar** | Salve um perfil e marque como favorito. Em F11, aplique e limpe com um clique quando os cabeçalhos e a aba forem compatíveis. |
-| **F11 · Central de inconsistências** | Depois de limpar, selecione uma ocorrência e corrija a célula na cópia. Confira o resultado antes de exportar. |
+| **F11 · Central de inconsistências** | Depois de limpar, corrija uma célula ou um lote na cópia. Confira o resultado antes de exportar. |
 | **F1 · Daltonismo** | Use o tema claro ou escuro em azul e âmbar. Valores, legendas, avisos em texto e tabelas complementam as cores. |
 | **Pessoas ou Recursos Humanos** | Abra Limpeza ou F11 para incluir campos autodeclarados. Use apenas as respostas da própria pessoa. |
 | **F11 · Automação por pasta** | Ative um perfil em uma pasta privada. Acompanhe as novas cópias no próprio aplicativo. |
@@ -145,7 +155,7 @@ O modo escolhido vale para as próximas execuções na mesma conta do Windows. A
 
 ### Proteção do histórico e recuperação
 
-O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.6.3 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
+O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.6.4 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
 
 **Ao atualizar da versão 0.3.0 ou anterior**, feche as edições antigas e abra a versão nova. Se o banco já estava protegido, o F8 exibe o estado. Se aparecer **Proteger histórico**, o programa pausa novas gravações até você confirmar. A migração verifica o banco, cria uma cópia criptografada Antes_da_migracao com extensão .tapbak, abre e compara a cópia com o original e substitui o banco. O modo anterior é preservado. As versões antigas não abrem o histórico convertido.
 

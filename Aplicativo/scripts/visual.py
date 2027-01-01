@@ -232,40 +232,24 @@ def processar(app, titulo, tarefa, *, detalhe="Aguarde a conferência dos dados.
     iniciado = monotonic()
     saida = []
     lembrete = app.mensagem.get()
-    animar = app.modo_iniciante and TEMA != "Alto contraste"
-    # O cartão só é mostrado em operações perceptíveis para evitar flashes em arquivos leves.
+    # Um único rótulo, sem animação ou redesenho contínuo. Em operações rápidas,
+    # a área invisível só bloqueia ações simultâneas e o cartão nem chega a aparecer.
     tela = tk.Frame(area, bg=FUNDO, cursor="watch", takefocus=True)
     tela.bindtags((str(tela),))
-    def ignorar_tecla(evento):
-        return "break"
-    tela.bind("<Key>", ignorar_tecla)
-    painel = tk.Frame(tela, bg=PAINEL, padx=24, pady=18, highlightbackground=BORDA, highlightthickness=1)
-    painel.place(relx=.5, rely=.5, anchor="center", relwidth=.82)
-    def etiqueta(msg,cor,tam,negrito=False):
-        w=tk.Label(painel,text=msg,fg=cor,bg=PAINEL,anchor="w",justify="left",
-                   font=("Segoe UI",-tamanho_px(tam),"bold" if negrito else "normal"))
-        w.pack(fill="x",pady=3)
-        return w
-    estado = etiqueta("EM ANDAMENTO",CIANO,12,True)
-    etapa = etiqueta(titulo,TEXTO,21,True)
-    descricao = etiqueta(detalhe,SUAVE,14)
-    desenho = tk.Canvas(painel,height=118,bg=PAINEL,bd=0,highlightthickness=0)
-    desenho.pack(fill="x",pady=12)
-    aviso=etiqueta("A seleção será liberada ao terminar.",SUAVE,13)
-    def ajustar_textos(evento):
-        # Uma única atualização por mudança de largura evita ciclos de redimensionamento.
-        limite = max(145, evento.width - 8)
-        if int(etapa.cget("wraplength")) != limite:
-            for campo in (etapa, descricao, aviso):
-                campo.configure(wraplength=limite)
-    etapa.bind("<Configure>", ajustar_textos)
-    atual = [0,0]
+    tela.bind("<Key>", lambda evento: "break")
+    etapa = tk.Label(tela, text=titulo, fg=TEXTO, bg=PAINEL, padx=18, pady=13,
+                     font=("Segoe UI", -tamanho_px(16), "bold"), justify="center",
+                     highlightbackground=BORDA, highlightthickness=1,
+                     wraplength=max(140, min(tamanho_px(410), area.winfo_width()-65)))
+    etapa.place(relx=.5, rely=.5, anchor="center")
+    # Só interessa mostrar a mensagem mais recente, mesmo com milhares de arquivos.
+    progresso = [titulo, ""]
     def notificar(i, n=None):
-        # Texto para uma etapa real ou dois números para o lote de arquivos.
         if n is None:
-            fila.put(("etapa", str(i)))
+            progresso[0] = str(i)
         else:
-            fila.put(("progresso",(i,n)))
+            progresso[1] = f"  ·  {i} de {n}"
+
     def executar():
         try:
             resultado = tarefa(notificar) if com_progresso else tarefa()
@@ -273,56 +257,29 @@ def processar(app, titulo, tarefa, *, detalhe="Aguarde a conferência dos dados.
             fila.put(("falha",erro))
         else:
             fila.put(("fim",resultado))
-    def mostrar():
-        tempo = monotonic()-iniciado
-        i,n = atual
-        info = f"ARQUIVO {i} DE {n}" if n else "EM ANDAMENTO"
-        estado.configure(text=f"{info}     ·     {int(tempo)} s")
-        largura = max(50,desenho.winfo_width()-2)
-        desenho.delete("all")
-        # Uma miniatura de tabela dá retorno visual mesmo sem saber a quantidade total de linhas.
-        for linha in range(5):
-            for col,(x,w) in enumerate(((.01,.20),(.26,.34),(.65,.15),(.85,.14))):
-                fim = w * (1 if linha==0 else .62 + ((linha*5+col*7)%4)*.1)
-                luz = max(0,1-abs((tempo*.8)%1.8-.35-x)*2.8) if animar else 0
-                cor = _cor_entre(BORDA if linha==0 else CAMPO, CIANO, .32*luz)
-                y=8+linha*20
-                desenho.create_line(x*largura,y,(x+fim)*largura,y,width=9,fill=cor,capstyle="round")
-        desenho.create_line(0,111,largura,111,width=4,fill=BORDA)
-        if n:
-            desenho.create_line(0,111,largura*i/n,111,width=4,fill=CIANO)
-        elif animar:
-            x=(tempo*.55)%1.32-.32
-            desenho.create_line(largura*x,111,largura*(x+.32),111,width=4,fill=CIANO)
     def acompanhar():
         try:
-            while True:
-                acao, valor = fila.get_nowait()
-                if acao == "etapa":
-                    etapa.configure(text=valor)
-                    app.mensagem.set(valor+"… Aguarde a conclusão.")
-                    continue
-                if acao == "progresso":
-                    atual[:] = valor
-                    continue
-                saida.extend((acao,valor))
-                termino.set(True)
-                return
+            saida.extend(fila.get_nowait())
         except Empty:
-            pass
-        if monotonic()-iniciado >= .15:
-            if tela.winfo_width()<=1:
-                tela.place(x=0,y=0,width=0,height=0,relwidth=1,relheight=1)
-                tela.tkraise()
-                tela.focus_set()
-            mostrar()
-        app.after(65, acompanhar)
+            tempo = monotonic() - iniciado
+            if tempo >= .09:
+                if not tela.place_info().get("relwidth"):
+                    tela.place(x=0,y=0,width=0,height=0,relwidth=1,relheight=1)
+                    tela.tkraise()
+                    tela.focus_set()
+                texto = "".join(progresso)
+                if etapa.cget("text") != texto:
+                    etapa.configure(text=texto)
+                    app.mensagem.set(texto+"…")
+            app.after(35 if tempo < .09 else 80, acompanhar)
+        else:
+            termino.set(True)
 
-    # Objetos Tk de uma janela já fechada precisam ser liberados na thread da janela.
-    # Evita que a criação de muitas células Excel acione esses finalizadores no trabalho.
+    # A coleta de ciclos pode finalizar widgets do Tk. Durante a tarefa, mantenha
+    # esses finalizadores na thread da janela, sem varrer todo o processo por clique.
     import gc
-    gc.collect()
     bloquear(app,True)
+    coletar = gc.isenabled()
     protocolo = pai.protocol("WM_DELETE_WINDOW")
     try:
         ao_fechar = pai.register(app.bell)
@@ -332,10 +289,14 @@ def processar(app, titulo, tarefa, *, detalhe="Aguarde a conferência dos dados.
         tela.place(x=0,y=0,width=1,height=1)
         tela.grab_set()
         tela.focus_set()
+        if coletar:
+            gc.disable()
         Thread(target=executar,name="Planilhas",daemon=True).start()
-        app.after(25, acompanhar)
+        app.after(10, acompanhar)
         app.wait_variable(termino)
     finally:
+        if coletar:
+            gc.enable()
         pai.tk.call("wm","protocol",pai._w,"WM_DELETE_WINDOW",protocolo)
         pai.deletecommand(ao_fechar)
         tela.grab_release()

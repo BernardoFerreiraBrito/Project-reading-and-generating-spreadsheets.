@@ -5,7 +5,7 @@ import re
 from zipfile import BadZipFile, ZipFile
 
 # Este arquivo aciona a validação do pacote no GitHub, inclusive dos exemplos sem janela.
-VERSAO = "0.6.4"
+VERSAO = "0.6.5"
 PRODUTO = "Task automation project"
 SISTEMA = "Windows x64"
 MANIFESTO = "Aplicativo/versao.json"

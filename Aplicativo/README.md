@@ -25,7 +25,9 @@ A opção **Avisar sobre lacunas e inconsistências** também aponta uma possív
 3. **Ajustes de formato** procura números com espaços indevidos, sinais de menos tipográficos e datas com separadores irregulares. Por exemplo, transforma “100, 35” em “100,35”. Uma data impossível continua em revisão. Para datas ambíguas, indique **Dia / mês** ou **Mês / dia** somente se a mesma ordem servir para todos os arquivos selecionados.
 4. Em vendas com quantidade, preço unitário e total reconhecidos, a opção de calcular totais vazios começa desligada. Só marque se preço × quantidade representar o total sem nenhum outro ajuste. Totais preenchidos, inclusive os divergentes, ficam como estão. Revise valores com moedas diferentes separadamente.
 5. Para trocar o mesmo erro repetido, marque um exemplo em **Por linha**, entre em **Corrigir em lote** e escolha **Substituir valores iguais**. Digite o valor verificado. O lote considera a mesma coluna, o mesmo motivo e o mesmo valor de origem. Campos em branco contam como iguais. Evite preencher dados pessoais em massa. CPFs e identificadores comuns exigem conferência individual.
-6. Use **Ver prévia**. O programa valida a cópia inteira e exibe até 20 exemplos. Confira o total de células, os avisos restantes e se alguma linha será removida pelas regras ativas, como a de duplicatas. Mudar uma opção invalida a prévia. Clique em **Aplicar tudo** e confirme para atualizar a cópia.
+6. Clique em **Aplicar tudo**. O programa valida o lote e pede confirmação. Para examinar primeiro até 20 exemplos, use **Ver prévia**. Se mudar uma opção, a próxima confirmação usará um novo cálculo. Confira a quantidade de células e os avisos restantes. Quando uma regra de limpeza remover linhas, a confirmação também informará quantas.
+   - **Deixar em branco campos ilegíveis e marcadores de erro** é opcional. Depois de tentar corrigir números e datas, o aplicativo pode apagar da cópia os conteúdos que continuarem ilegíveis e marcadores de erro em texto. Essa opção não completa CPFs nem resolve datas ambíguas. Campos em branco podem gerar avisos de ausência. O valor desconhecido não vira zero.
+   - Se não houver correção aplicável, o programa explica o motivo. Para digitar valores confirmados, volte à aba **Por linha**.
 7. **Desfazer** recupera o lote inteiro. As últimas dez ações ficam disponíveis enquanto a central estiver aberta. Após corrigir ou desfazer, refaça os filtros e salve um novo Excel. A correção não regrava o arquivo de origem nem uma exportação anterior.
 
 ## Moedas e períodos
@@ -59,7 +61,7 @@ Com **Avisar sobre lacunas e inconsistências**, confira subtotais e pedidos em 
 
 O assistente reconhece frases curtas, usa exemplos fictícios e consulta os indicadores disponíveis. A comparação usa os valores exibidos no painel. Confira o período da resposta. A conversa é temporária e não aciona alterações nos dados. A interpretação tem limites de vocabulário e de filtros.
 
-## Versão 0.6.4 para Windows x64
+## Versão 0.6.5 para Windows x64
 
 Use **F1** para alto contraste, letras maiores e a opção de lembrar ajustes neste computador. **F2** descreve a etapa, **F3** lê a linha da prévia e **F10** abre o menu de ações. O funcionamento com leitores de tela externos precisa de validação adicional.
 
@@ -155,7 +157,7 @@ O modo escolhido vale para as próximas execuções na mesma conta do Windows. A
 
 ### Proteção do histórico e recuperação
 
-O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.6.4 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
+O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.6.5 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
 
 **Ao atualizar da versão 0.3.0 ou anterior**, feche as edições antigas e abra a versão nova. Se o banco já estava protegido, o F8 exibe o estado. Se aparecer **Proteger histórico**, o programa pausa novas gravações até você confirmar. A migração verifica o banco, cria uma cópia criptografada Antes_da_migracao com extensão .tapbak, abre e compara a cópia com o original e substitui o banco. O modo anterior é preservado. As versões antigas não abrem o histórico convertido.
 
@@ -253,13 +255,14 @@ Antes de concluir a exportação individual ou de cada planilha do lote, o progr
 - **Antes e depois** permite conferir células e linhas removidas. As caixas da limpeza controlam quais regras são aplicadas. Os exemplos validam casos conhecidos, não qualquer regra de negócio.
 - Por padrão, as datas inválidas ficam sinalizadas e visíveis. Datas brasileiras e ISO válidas são exibidas em dia/mês/ano. A exportação grava as datas de calendário válidas a partir de 1900 como datas do Excel. A coluna Data não preserva horários. Escolha Texto se precisar deles.
 - Sem símbolo monetário, um único ponto representa a parte decimal, como em 1.234. No padrão brasileiro com símbolo, R$ 1.234 representa mil duzentos e trinta e quatro. Confira números ambíguos antes de exportar. Códigos e documentos devem ficar como texto.
-- O aviso de CPF repetido identifica linhas com o mesmo documento. Em vendas, um cliente pode comprar várias vezes. A repetição do CPF, sozinha, não remove uma venda.
+- Com **Validar CPFs e recuperar zeros iniciais**, uma sequência com 9 ou 10 dígitos recebe zeros à esquerda apenas se os dois dígitos verificadores já presentes conferirem. A contagem aparece no resumo. Um CPF com 11 dígitos incorretos continua inválido. O cálculo não comprova a identidade do titular.
+- O mesmo CPF pode aparecer em várias vendas. A repetição, sozinha, não gera pendência nem elimina uma linha. A coluna auxiliar de repetição no Excel e o indicador no painel de Pessoas são informativos. Ao abrir um trabalho antigo, use **Limpar** para recalcular os zeros com a nova regra.
 
 ### Revisão opcional de RH
 
 Para cadastros com matrícula e cargo, departamento, salário ou data de admissão, abra **Limpeza**, marque **Revisão de RH por matrícula** e leia a confirmação. Mantenha as demais regras ativas para testar o conjunto completo. O perfil é opcional e usa convenções brasileiras. Confira a adequação antes de usar em outro conjunto de dados.
 
-Com a revisão, o aplicativo organiza e-mails e telefones brasileiros, UF e categorias conhecidas. TI e RH podem ser expandidos para os nomes dos departamentos. Se uma coluna tiver uma única grafia acentuada para uma categoria, essa grafia pode ser usada nas outras ocorrências. Com a validação de CPF, só sugere repor zeros em sequências de 9 ou 10 dígitos quando os verificadores conferem. Isso não comprova a identidade. Confira cada sugestão.
+Com a revisão, o aplicativo organiza e-mails e telefones brasileiros, UF e categorias conhecidas. TI e RH podem ser expandidos para os nomes dos departamentos. Se uma coluna tiver uma única grafia acentuada para uma categoria, essa grafia pode ser usada nas outras ocorrências. A validação de CPF usa a mesma regra de recuperação de zeros das demais planilhas.
 
 E-mails com estrutura inválida e, de acordo com as caixas selecionadas, CPFs inválidos, datas impossíveis, nascimentos futuros ou acima de 120 anos e salários não positivos ficam em branco na cópia com o original na aba de problemas. A opção de duplicatas consolida registros equivalentes por matrícula depois da padronização. Registros conflitantes permanecem para conferência.
 

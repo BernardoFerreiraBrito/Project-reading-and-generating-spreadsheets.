@@ -40,7 +40,7 @@ def verificar():
 
     def campo(pai, **kwargs):
         componente = criar_campo(pai, **kwargs)
-        campos[kwargs["placeholder_text"]] = componente
+        campos[kwargs.get("placeholder_text", "Entrada")] = componente
         return componente
 
     def sem_erro(titulo, mensagem, **kwargs):
@@ -131,6 +131,35 @@ def verificar():
                 assert janela.botao_relatorio.cget("state") == "disabled"
                 assert not erros, erros
                 print(f"{tipo} — {esperado} linhas, prévia, exportação e painel validados.")
+            # Exercita a ação do botão de verdade, antes de solicitar qualquer prévia.
+            tabela = pd.DataFrame({"ID venda":[str(i) for i in range(215)],
+                                   "Total":["25, 00"]*212+["erro","erro","outro"]})
+            janela._assumir_tabela(tabela,["teste.csv"],{},"Teste local")
+            assert janela.limpar_dados(silencioso=True)
+            central = app.diario.pendencias(janela)
+            def localizar(widget, tipo, nome=None):
+                for filho in widget.winfo_children():
+                    if isinstance(filho,tipo) and (nome is None or filho.cget("text")==nome):
+                        return filho
+                    achado = localizar(filho,tipo,nome)
+                    if achado is not None:
+                        return achado
+            abas = localizar(central,app.ctk.CTkSegmentedButton)
+            abas.set("Corrigir em lote")
+            abas.cget("command")("Corrigir em lote")
+            aplicar = localizar(central,app.ctk.CTkButton,"Aplicar tudo")
+            assert aplicar.cget("state")=="normal"
+            with patch.object(app.messagebox,"askokcancel",return_value=False) as confirmar:
+                aplicar.invoke()
+                assert confirmar.called and janela.dados is tabela
+                confirmar.return_value = True
+                aplicar.invoke()
+            assert len(janela.motivos)==3 and janela.dados_limpos["Total"].sum()==5300
+            comandos["Desfazer"]()
+            assert janela.dados is tabela and len(janela.motivos)==215
+            central.destroy()
+            assert not erros,erros
+            print("Aplicar tudo sem prévia manual, cancelar, confirmar e desfazer passaram.")
             assert abrir.call_count == 0
     finally:
         janela.destroy()

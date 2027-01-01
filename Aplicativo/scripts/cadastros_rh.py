@@ -51,11 +51,8 @@ def ajustar(tabela, selecionadas, tipos, regras, registrar, vazio, validar):
                 return valor
             texto = " ".join(str(valor).split())
             nome = chave(texto)
-            if tipos[coluna] == "CPF" and regras.get("tratar_cpf"):
-                if re.fullmatch(r"[0-9]{9,10}", texto) and validar(texto.zfill(11)):
-                    registrar(idx, coluna, "CPF com zeros iniciais sugeridos pelo cálculo dos dígitos. Confira.", valor)
-                    return texto.zfill(11)
-                return valor
+            if tipos[coluna] == "CPF":
+                return valor  # A validação comum também recupera zeros nesse perfil.
             if campo in {"email", "e mail"}:
                 if not re.fullmatch(r"[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+", texto):
                     registrar(idx, coluna, "E-mail com formato inválido", valor)

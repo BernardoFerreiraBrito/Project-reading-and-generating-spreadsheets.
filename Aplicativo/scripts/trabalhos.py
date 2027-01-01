@@ -128,7 +128,9 @@ class Historico:
                 raise ErroBanco("A estrutura deste trabalho é incompatível.")
             origens = dict(op["origens"])
             excluidas = dict(op["excluidas"])
-            motivos = {(i, c): causas for i, c, causas in op["motivos"]}
+            # Não regrava a sessão antiga. A nova prévia omite avisos de mera repetição.
+            motivos = {(i, c): [m for m in causas if m != "CPF repetido"] for i, c, causas in op["motivos"]}
+            motivos = {k: v for k, v in motivos.items() if v}
             if limpo is not None and (set(limpo.index) != set(bruto.index) - set(excluidas)
                     or not set(bruto.columns).issubset(limpo.columns)):
                 raise ErroBanco("As linhas tratadas não correspondem à origem salva.")
@@ -138,6 +140,9 @@ class Historico:
             aba, area = op["aba"], op["area"]
             itens = op["previa"]
             problemas, resumo, nomes = op["problemas"], op["resumo"], op["nomes"]
+            problemas = [p for p in problemas if p.get("problema") != "CPF repetido"]
+            if "problemas_registrados" in resumo:
+                resumo = dict(resumo, problemas_registrados=len(problemas))
             painel = op.get("painel")
             if estado["relatorios"]:
                 ultimo = estado["relatorios"][-1]

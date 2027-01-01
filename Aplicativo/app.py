@@ -465,7 +465,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             "remover_duplicadas": "Remover linhas duplicadas",
             "tirar_espacos": "Remover espaços extras",
             "padronizar_nomes": "Padronizar nomes e categorias",
-            "tratar_cpf": "Formatar, validar e comparar CPFs",
+            "tratar_cpf": "Validar CPFs e recuperar zeros iniciais",
             "padronizar_datas": "Padronizar datas e marcar inválidas",
             "converter_valores": "Converter valores em números",
             "revisar_campos": "Avisar sobre lacunas e inconsistências",
@@ -601,12 +601,12 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         linhas_vazias_removidas = resultado.resumo["linhas_vazias_removidas"]
         duplicadas_removidas = resultado.resumo["linhas_duplicadas_removidas"]
         invalidos_cpf = resultado.resumo["cpfs_invalidos"]
-        repetidos_cpf = resultado.resumo["cpfs_repetidos"]
+        restaurados = resultado.resumo.get("cpfs_zeros_restaurados",0)
         datas_invalidas = resultado.resumo["datas_invalidas"]
         valores_invalidos = resultado.resumo["valores_invalidos"]
         colunas_previa = list(colunas_marcadas)
         for coluna in colunas_marcadas:
-            for sufixo in ("_valido", "_repetido", "_valida", "_moeda"):
+            for sufixo in ("_valido", "_valida", "_moeda"):
                 coluna_status = f"{coluna}{sufixo}"
                 if coluna_status in limpos.columns:
                     colunas_previa.append(coluna_status)
@@ -621,7 +621,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             f"Limpeza concluída para {', '.join(self.arquivos_ativos)}.\n\n"
             f"Linhas vazias removidas: {linhas_vazias_removidas}\n"
             f"Linhas duplicadas removidas: {duplicadas_removidas}\n"
-            f"CPFs inválidos: {invalidos_cpf} | CPFs repetidos: {repetidos_cpf}\n"
+            f"CPFs inválidos: {invalidos_cpf} | Zeros recuperados em {restaurados} CPF(s)\n"
             f"Datas para revisar: {datas_invalidas} | Valores não reconhecidos: {valores_invalidos}\n"
             f"Ocorrências para conferir no F11: {len(self.linhas_problema)}\n"
             + ("Datas ambíguas? Ajuste o tipo em Colunas para Data BR, Data Europa ou Data EUA.\n" if datas_invalidas else "")
@@ -640,6 +640,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         if not silencioso:
             if revisao.linhas:
                 messagebox.showinfo("Limpeza concluída com avisos",
+                    (f"Zeros iniciais recuperados em {restaurados} CPF(s).\n" if restaurados else "") +
                     aviso_moedas + revisao.explicar(self.origens_linha) + "\n\nVocê pode continuar. Para localizar cada aviso, "
                     "clique em Conferir linhas na prévia. O original está preservado.",
                     icon="warning", parent=self)
@@ -1455,7 +1456,6 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                     textos[j] = {"True": "Sim", "False": "Não"}.get(textos[j], textos[j])
             tags = ["par" if i % 2 else "impar"]
             if previa.index[i] in self.revisao_atual.linhas or any((str(nome).endswith(("_valida", "_valido")) and str(v) == "False")
-                   or (str(nome).endswith("_repetido") and str(v) == "True")
                    for nome, v in zip(colunas, linha)):
                 tags.append("pendencia")
             self.tabela.insert("", "end", values=textos, tags=tags)

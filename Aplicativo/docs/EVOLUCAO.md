@@ -87,3 +87,13 @@ Na versão 0.6.1, a conferência externa usou os exemplos de [varejo](https://gi
 Os sete arquivos tinham 13.926 linhas após os cabeçalhos. Foram retiradas dez linhas vazias, 36 duplicatas e um cabeçalho repetido. As 13.879 linhas restantes foram conferidas na exportação. Em 34 linhas divergentes nos cadastros, 26 não geraram alertas pela limpeza comum. Com a referência correta, o comparador encontrou as 34. Ter uma grafia plausível ou um valor positivo não garante que a informação esteja correta.
 
 As séries 433, 4390, 7836 e 7870 do [Banco Central](https://dadosabertos.bcb.gov.br/) também foram confrontadas em CSV e JSON, de janeiro a dezembro de 2024. A conferência usa o código da série e a data de cada observação. O painel mantém escalas distintas e não soma indicadores diferentes.
+
+## Plano de melhorias da central
+
+| Prioridade | Entrega | Como conferir |
+|---|---|---|
+| 1 · Implementada em 0.6.5 | Aplicar o lote pelo botão principal, explicar os itens sem solução e recuperar zeros do CPF | Testar mais de 100 avisos, cancelar, confirmar e desfazer. Um CPF válido repetido deve continuar nas duas linhas sem pendência. Um CPF inválido deve continuar sinalizado. |
+| 2 · Proposta | Aproveitar a comparação com um cadastro de referência para sugerir correções por ID | Misturar a ordem dos registros, usar chaves ausentes ou duplicadas e comparar moedas distintas. Só oferecer mudanças quando o vínculo e a unidade estiverem claros. Mostrar origem e destino antes da confirmação. |
+| 3 · Proposta | Guardar regras de correção recorrentes em perfis e registrar as mudanças aprovadas | Reabrir a rotina em uma cópia com colunas reordenadas. Se a estrutura mudar, solicitar nova revisão. Guardar contagens e regras sem expor documentos pessoais no histórico ou nos relatórios. |
+
+Para testar a versão atual no VS Code, execute os arquivos **verificar_fase5.py**, **verificar_interface.py** e **verificar_fidelidade.py** na pasta scripts. Os testes usam dados fictícios.

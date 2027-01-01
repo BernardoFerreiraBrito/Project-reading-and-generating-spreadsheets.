@@ -254,6 +254,72 @@ class Teste(unittest.TestCase):
             correcoes.preparar(df,{(0,"Total"):1,(300,"Total"):1})
         self.assertEqual(df.at[0,"Total"],"xx")
 
+    def test_zeros_cpf_e_repeticao(self):
+        from scripts.gerar_dados_teste import criar_cpf_valido
+        simples, duplo = criar_cpf_valido("012345678"), criar_cpf_valido("001234567")
+        errado = simples[1:-1]+str((int(simples[-1])+1)%10)
+        casos = [simples[1:],duplo[2:],int(simples),float(int(duplo)),simples,simples,
+                 errado,errado,"0000000000","ABC"+simples[1:],"",None,"12345678"]
+        df = pd.DataFrame({"Matrícula":[str(i) for i in range(len(casos))],"Cargo":"Teste","CPF":casos})
+        tipos = {c:motor.sugerir_tipo(c) for c in df}
+        antes = df.copy(deep=True)
+        for rh in (False,True):
+            r = motor.limpar(df,tipos,list(df),dict(tratar_cpf=True,revisar_rh=rh,revisar_campos=True))
+            self.assertEqual(r.resumo["cpfs_zeros_restaurados"],4)
+            self.assertEqual(r.dados["CPF"][:6].tolist(),[motor.formatar_cpf(c) for c in
+                [simples,duplo,simples,duplo,simples,simples]])
+            self.assertEqual(r.dados["CPF_valido"][:10].tolist(),[True]*6+[False]*4)
+            self.assertTrue(r.dados["CPF_valido"][10:12].isna().all())
+            self.assertEqual(set(r.motivos),{(i,"CPF") for i in [6,7,8,9,12]})
+            self.assertEqual({p["problema"] for p in r.problemas},{"CPF inválido"})
+            self.assertEqual(r.resumo["cpfs_invalidos"],5)
+            self.assertEqual(len(r.dados),len(df))
+            self.assertNotIn("CPF repetido",str(r.motivos))
+            if not rh:
+                self.assertEqual(r.dados.at[6,"CPF"],errado)
+                xlsx = self.pasta/"zeros.xlsx"
+                motor.salvar_excel(xlsx,r.dados,r.resumo,r.problemas,tipos,["teste.csv"])
+                livro = load_workbook(xlsx,read_only=True)
+                try:
+                    self.assertEqual(livro["Dados limpos"]["C2"].value,motor.formatar_cpf(simples))
+                    self.assertEqual(livro["Dados limpos"]["C3"].value,motor.formatar_cpf(duplo))
+                    self.assertEqual(livro["Dados limpos"]["C2"].data_type,"s")
+                    self.assertEqual({l[3] for l in list(livro["Linhas com problema"].values)[1:]},{"CPF inválido"})
+                finally:
+                    livro.close()
+        pd.testing.assert_frame_equal(antes,df)
+        bruto = motor.limpar(df,tipos,list(df),dict(tratar_cpf=False))
+        self.assertEqual(bruto.dados.at[0,"CPF"],simples[1:])
+        antigo = {(0,"CPF"):["CPF repetido"],(1,"CPF"):["CPF inválido","CPF repetido"]}
+        revisao = qualidade.avaliar(antigo,df.index,indexar=True)
+        self.assertEqual(revisao.linhas,{1})
+        self.assertEqual(len(revisao.indice.todos),1)
+
+    def test_campos_ilegiveis_opcionais(self):
+        df = pd.DataFrame({"ID":["1","2","3"],"Date":["31/02/2025","03/04/2025","2025 02 23"],
+                           "Total":["erro","25, 00","50"],"CPF":["invalid","123","456"]})
+        t = {c:motor.sugerir_tipo(c) for c in df}
+        r = motor.limpar(df,t,list(df),dict(tratar_cpf=True,converter_valores=True,padronizar_datas=True))
+        idx = qualidade.avaliar(r.motivos,r.dados.index,indexar=True).indice
+        a = correcoes.sugerir(df,r.dados,t,r.motivos,idx.todos)
+        b = correcoes.sugerir(df,r.dados,t,r.motivos,idx.todos,limpar_ilegiveis=True)
+        self.assertEqual(a,{(1,"Total"):"25,00",(2,"Date"):"2025-02-23"})
+        self.assertEqual(b,{**a,(0,"Total"):"",(0,"Date"):""})
+        self.assertNotIn((1,"Date"),b)
+        c = correcoes.preparar(df,b)
+        self.assertTrue(c["CPF"].equals(df["CPF"]))
+        self.assertEqual(df.at[0,"Total"],"erro")
+        self.assertIn("documento",correcoes.orientar(idx.grupos["cpf"],t))
+
+    def test_marcas_de_erro_e_identificadores(self):
+        df = pd.DataFrame({"ID":["ERROR","04"],"Categoria":["ERROR","Cursos"],"CPF":["ERROR","123"]})
+        t = {c:motor.sugerir_tipo(c) for c in df}
+        r = motor.limpar(df,t,list(df),dict(revisar_campos=True,tratar_cpf=True))
+        avisos = qualidade.avaliar(r.motivos,r.dados.index,indexar=True).indice.todos
+        plano = correcoes.sugerir(df,r.dados,t,r.motivos,avisos,limpar_ilegiveis=True)
+        self.assertEqual(plano,{(0,"Categoria"):""})
+        self.assertEqual(r.motivos[0,"CPF"],["CPF inválido"])
+
     def test_cadastro_referencia(self):
         ref=pd.DataFrame({"ID":["001","002"],"Cidade":["Cidade A","Cidade B"]})
         outra=pd.DataFrame({"ID":["001","002","002","003"],"Cidade":["Cidade A","Cidade B","C","D"]})

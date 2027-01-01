@@ -89,7 +89,34 @@ def _calcular(limpos, i, campos, motivos):
         return texto
 
 
-def sugerir(dados, limpos, tipos, motivos, itens, *, ordem=ORDENS[0], totais=False):
+def pode_limpar(tipo, aviso, coluna):
+    """Limita a limpeza opcional a formatos ilegíveis. Nunca limpa documentos ou datas ambíguas."""
+    if aviso == "Marcador de erro ou ausência de informação" and tipo in {"Texto","Produto","Cidade","Estado","Vendedor","Nome"}:
+        reservados = {"id","cpf","cnpj","cpf/cnpj","codigo","matricula","documento","conta","agencia",
+                      "pedido","cep","sku","gtin","chave","moeda","telefone"}
+        return not reservados.intersection(significado(coluna).split())
+    return ((tipo in motor.TIPOS_DATA and aviso == "Data impossível ou não reconhecida") or
+            (tipo in {"Valor","Número"} and aviso == "Valor não reconhecido"))
+
+
+def orientar(itens, tipos):
+    """Instruções para o caso em que a prévia não encontra alterações."""
+    grupos = {g for _,_,_,g in itens}
+    dicas = []
+    if any(pode_limpar(tipos.get(c),a,c) for _,c,a,_ in itens):
+        dicas.append("Para descartar os campos ilegíveis na cópia, marque a opção de deixá-los em branco.")
+    if any(a.startswith("Data ambígua") for _,_,a,_ in itens):
+        dicas.append("Escolha a ordem de dia e mês se ela for a mesma para todas as datas ambíguas.")
+    if "cpf" in grupos:
+        dicas.append("Os CPFs restantes não passaram na validação. Confira cada documento na origem.")
+    if grupos & {"ausente","valor","formato","data"}:
+        dicas.append("Para um erro que se repete, escolha um exemplo em Por linha e use Substituir valores iguais.")
+    if not dicas:
+        dicas.append("Confira os dados na origem. Um alerta pode representar uma operação correta.")
+    return "Nenhuma alteração automática neste filtro. " + " ".join(dicas)
+
+
+def sugerir(dados, limpos, tipos, motivos, itens, *, ordem=ORDENS[0], totais=False, limpar_ilegiveis=False):
     """Aplica as regras ao filtro completo, inclusive às páginas não exibidas."""
     plano = {}
     campos = _campos_total(tipos) if totais else None
@@ -102,10 +129,16 @@ def sugerir(dados, limpos, tipos, motivos, itens, *, ordem=ORDENS[0], totais=Fal
             novo = _data(str(dados.at[i,c]).strip(), tipo, ordem, aviso.startswith("Data ambígua"))
         elif aviso == "Valor não reconhecido" and tipo in {"Valor", "Número"}:
             novo = _numero(str(dados.at[i,c]).strip())
+        elif limpar_ilegiveis and aviso == "Marcador de erro ou ausência de informação" and pode_limpar(tipo,aviso,c):
+            novo = ""
         elif campos and c == campos[2] and aviso == "Campo sem informação" and motor.valor_vazio(dados.at[i,c]):
             novo = _calcular(limpos, i, campos, motivos)
         else:
             continue
+        # Se a limpeza já recuperou o valor, preserve-o. Só descarte o que a
+        # pessoa autorizou, sem substituir um valor desconhecido por zero.
+        if novo is None and limpar_ilegiveis and pode_limpar(tipo, aviso, c):
+            novo = ""
         if novo is not None and novo != str(dados.at[i,c]).strip():
             plano[chave] = novo
     return plano

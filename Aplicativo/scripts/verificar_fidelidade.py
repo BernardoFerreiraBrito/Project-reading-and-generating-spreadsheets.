@@ -64,10 +64,6 @@ DATA_RUIM = "Data impossível ou não reconhecida"
 ERROS_VENDAS = [
     (4, "CPF cliente", "CPF inválido", "141.421.356-52"),
     (8, "CPF cliente", "CPF inválido", "12.345.678"),
-    (2, "CPF cliente", "CPF repetido", "314.159.265-90"),
-    (3, "CPF cliente", "CPF repetido", "271.828.182-05"),
-    (7, "CPF cliente", "CPF repetido", "314.159.265-90"),
-    (9, "CPF cliente", "CPF repetido", "271.828.182-05"),
     (4, "Data da venda", DATA_RUIM, "31/02/2025"),
     (8, "Data da venda", DATA_RUIM, "sem data"),
     (8, "Valor unitário", "Valor não reconhecido", "R$ -"),
@@ -75,8 +71,6 @@ ERROS_VENDAS = [
 ERROS_PESSOAS = [
     (4, "CPF", "CPF inválido", "141.421.356-52"),
     (6, "CPF", "CPF inválido", "12.345.678"),
-    (2, "CPF", "CPF repetido", "314.159.265-90"),
-    (7, "CPF", "CPF repetido", "314.159.265-90"),
     (4, "Data de cadastro", DATA_RUIM, "31/02/2025"),
     (8, "Data de cadastro", DATA_RUIM, "data desconhecida"),
 ]
@@ -134,9 +128,8 @@ class Fidelidade(unittest.TestCase):
         # As orientações ficam no fim da aba de resumo. Validamos as contagens
         # separadamente das mensagens de cada célula da tabela de problemas.
         resumo.append(("Conferência antes dos filtros", "Veja arquivo, linha e campo na aba Linhas com problema."))
-        cpf = ("CPF para conferir (2)", "Confira o documento no cadastro de origem. Não deduza os dígitos ausentes.")
-        repeticao = (f"Identificação repetida ({repetidos})", "Pode haver mais de um item ou vínculo para o mesmo código. Confira antes de excluir.")
-        resumo.extend([repeticao, cpf] if repetidos > 2 else [cpf, repeticao])
+        cpf = ("CPF inválido (2)", "Confira o documento na origem. Só recuperamos zeros iniciais quando os dois verificadores conferem.")
+        resumo.append(cpf)
         resumo.append(("Data para revisar (2)", "O registro pode ficar fora do mês escolhido. Confira dia e mês ou selecione Data BR, Data Europa ou Data EUA."))
         if valores_invalidos:
             resumo.append(("Valor não reconhecido (1)", "O valor ficou em branco e pode faltar na soma. Confira o separador decimal e a moeda."))

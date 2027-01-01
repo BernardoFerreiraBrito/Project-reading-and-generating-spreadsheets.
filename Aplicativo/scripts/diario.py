@@ -503,20 +503,20 @@ def pendencias(app, *, indices=None, pai=None, retirar=None):
 def _aba_lote(area, app, j, itens, selecionado, origem, guardar, atualizar):
     """Valida a cópia antes da confirmação. Mudar a regra invalida a prévia."""
     i, c, motivo, _ = selecionado
-    ajustavel = c in app.dados
+    ajustavel = c in app.dados and app.tipos_colunas.get(c) != "CPF"
     estado = {}
     tipos = {nome: app.tipos_colunas[nome] for nome, marcada in app.colunas_escolhidas.items() if marcada.get()}
     dados = app.dados
     limpos, motivos = app.dados_limpos, app.motivos
     totais = tk.BooleanVar(j,False)
+    limpar_ilegiveis = tk.BooleanVar(j,False)
     troca = tk.StringVar(j,"")
 
     def invalidar(*_):
         estado.clear()
-        confirmar.configure(state="disabled")
         for filho in resultado.winfo_children():
             filho.destroy()
-        resumo.configure(text="Confira a prévia antes de aplicar. Casos sem uma regra clara ficam para revisão.")
+        resumo.configure(text="Aplicar tudo verifica o lote e pede confirmação. Para ver os exemplos primeiro, use Ver prévia.")
 
     def liberar(e):
         if e.widget == area:
@@ -535,18 +535,19 @@ def _aba_lote(area, app, j, itens, selecionado, origem, guardar, atualizar):
     def prever():
         invalidar()
         regra, novo, ordem_data, calcular = modo.get(), troca.get(), ordem.get(), totais.get()
+        esvaziar = limpar_ilegiveis.get()
         def montar():
             if regra == correcoes.IGUAIS:
                 return correcoes.substituir(dados,tipos,itens,selecionado,novo)
-            return correcoes.sugerir(dados,limpos,tipos,motivos,itens,ordem=ordem_data,totais=calcular)
+            return correcoes.sugerir(dados,limpos,tipos,motivos,itens,ordem=ordem_data,totais=calcular,
+                                      limpar_ilegiveis=esvaziar)
         try:
             plano = ui.processar(app,"Preparando as correções",montar)
         except ValueError as erro:
             resumo.configure(text=str(erro))
             return
         if not plano:
-            resumo.configure(text="Nenhuma alteração segura neste filtro. Para corrigir um erro repetido, "
-                             "escolha um exemplo em Por linha e use Substituir valores iguais.")
+            resumo.configure(text=correcoes.orientar(itens,tipos))
             return
         preparado = app.limpar_dados(silencioso=True,alteracoes=plano,simular=True)
         if preparado is None:
@@ -563,21 +564,32 @@ def _aba_lote(area, app, j, itens, selecionado, origem, guardar, atualizar):
         alertas = sum(revisao.contagem.values())
         mensagem = (f"{qualidade.numero(n)} célula(s) em {qualidade.numero(len({k[0] for k in plano}))} linha(s). "
                     f"Após a limpeza, a base terá {qualidade.numero(alertas)} aviso(s).")
+        vazias = sum(v == "" for v in plano.values())
+        if vazias:
+            mensagem += f" {qualidade.numero(vazias)} campo(s) ilegível(is) ficarão em branco. Lacunas podem continuar sinalizadas."
         if removidas:
             mensagem += f" A limpeza também removerá {removidas} linha(s) antes presentes."
         resumo.configure(text=mensagem)
         from itertools import islice
-        exemplos = [(*origem(idx),col,texto(dados.at[idx,col]) or "(vazio)",valor)
-                    for (idx,col),valor in islice(plano.items(),20)]
+        # Mostre o resultado real da validação, inclusive datas formatadas e duplicatas.
+        exemplos = [(*origem(idx),col,texto(dados.at[idx,col]) or "(vazio)",
+                     (texto(teste.dados.at[idx,col]) or "(vazio)") if idx in teste.dados.index else "(linha removida)")
+                    for idx,col in islice(plano,20)]
         frase(resultado,f"Amostra de {len(exemplos)} de {qualidade.numero(n)} alterações. O lote inclui todas as páginas do filtro.")
-        tabela(resultado,[("Origem",156),("Linha",72),("Campo",155),("Antes",180),("Depois",180)],exemplos,4)
+        tabela(resultado,[("Origem",156),("Linha",72),("Campo",155),("Antes",180),("Depois",180)],exemplos,3)
         estado.update(preparado=preparado,mensagem=mensagem,n=n)
-        confirmar.configure(state="normal")
 
     def aplicar():
-        if not estado or app.dados is not dados or app.motivos is not motivos:
+        if app.dados is not dados or app.motivos is not motivos:
             invalidar()
-            return
+            return messagebox.showinfo("Seleção alterada","Reabra a central para atualizar a seleção.",parent=j)
+        # O clique direto segue a mesma validação da prévia manual. Alterar
+        # qualquer opção descarta o resultado antigo antes de confirmar.
+        if not estado:
+            prever()
+            if not estado:
+                return messagebox.showinfo("Conferir o lote",resumo.cget("text"),parent=j)
+            j.update_idletasks()
         if not messagebox.askokcancel("Aplicar correções em lote",estado["mensagem"] +
                 "\n\nAplicar todas as alterações previstas na cópia de trabalho? "
                 "Use Desfazer nesta janela para reverter o lote.",parent=j,default="cancel"):
@@ -593,21 +605,26 @@ def _aba_lote(area, app, j, itens, selecionado, origem, guardar, atualizar):
     modo.nome_acessivel = "Regra do lote"
     modo.pack(side="left",padx=(0,12))
     botao(faixa,"Ver prévia",prever)
-    confirmar = botao(faixa,"Aplicar tudo",aplicar,True)
+    botao(faixa,"Aplicar tudo",aplicar,True)
     opcoes = ctk.CTkFrame(area,fg_color=ui.PAINEL)
     opcoes.pack(fill="x")
     automatico = ctk.CTkFrame(opcoes,fg_color=ui.PAINEL)
-    frase(automatico,"Ajusta datas reconhecíveis e espaços ou sinal de menos em números. "
-          "Não inventa dados pessoais nem substitui totais já preenchidos.",ui.SUAVE)
+    frase(automatico,"Corrige formatos de datas e números em todas as páginas do filtro. "
+          "CPFs inválidos exigem a conferência do documento.",ui.SUAVE)
     datas = linha(automatico)
     ui.texto(datas,"Datas ambíguas").pack(side="left",padx=(0,12))
     ordem = ui.menu(datas,values=list(correcoes.ORDENS),width=ui.tamanho_px(200),command=invalidar)
     ordem.nome_acessivel = "Ordem das datas ambíguas"
     ordem.pack(side="left")
+    if not any(aviso.startswith("Data ambígua") for _,_,aviso,_ in itens):
+        datas.pack_forget()
     if all(correcoes._campos_total(tipos)):
         ui.caixa(automatico,text="Preencher totais vazios com quantidade × preço unitário",
                  variable=totais,command=invalidar).pack(anchor="w",padx=14,pady=3)
         frase(automatico,"Marque apenas se não houver descontos, frete ou impostos a acrescentar.",ui.LARANJA)
+    if any(correcoes.pode_limpar(tipos.get(col),aviso,col) for _,col,aviso,_ in itens):
+        ui.caixa(automatico,text="Deixar em branco campos ilegíveis e marcadores de erro",
+                 variable=limpar_ilegiveis,command=invalidar).pack(anchor="w",padx=14,pady=4)
     repetidos = ctk.CTkFrame(opcoes,fg_color=ui.PAINEL)
     rastreio = None
     if ajustavel:

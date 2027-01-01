@@ -16,7 +16,7 @@ ORIENTACOES = {
     "subtotal": ("Possível subtotal", "Essa linha foi mantida. Somá-la com os itens pode duplicar valores. Confira o intervalo da tabela."),
     "formato": ("Formato diferente", "O conteúdo foi mantido. Confira se há uma coluna deslocada ou um valor digitado em outro formato."),
     "ausente": ("Informação ausente", "Confira a origem. Um campo sem informação pode deixar o cálculo incompleto. Não presuma que vale zero."),
-    "cpf": ("CPF para conferir", "Confira o documento no cadastro de origem. Não deduza os dígitos ausentes."),
+    "cpf": ("CPF inválido", "Confira o documento na origem. Só recuperamos zeros iniciais quando os dois verificadores conferem."),
     "repetido": ("Identificação repetida", "Pode haver mais de um item ou vínculo para o mesmo código. Confira antes de excluir."),
     "sinal": ("Zero ou negativo", "O valor foi mantido. Confira se é uma devolução, desconto ou cortesia."),
     "outro": ("Outros avisos", "Compare o campo com a origem. Corrija somente se conhecer o valor certo."),
@@ -122,6 +122,8 @@ def avaliar(motivos, indices, colunas=None, *, indexar=False):
         if i not in indices or (campos is not None and coluna not in campos):
             continue
         for motivo in mensagens:
+            if motivo == "CPF repetido":
+                continue  # Trabalhos salvos em edições anteriores.
             g = grupo(motivo)
             resultado.linhas.add(i)
             resultado.contagem[g] += 1

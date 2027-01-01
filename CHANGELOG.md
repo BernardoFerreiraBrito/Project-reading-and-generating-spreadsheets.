@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.6.5 · Correção direta e validação de CPF
+
+- Aplicar tudo inicia a validação do lote e pede confirmação. Ver prévia é opcional.
+- A central explica quando não há uma correção automática. É possível deixar campos ilegíveis em branco na cópia.
+- A limpeza testa os zeros iniciais de CPFs de 9 ou 10 dígitos em qualquer modelo. CPFs repetidos deixam de gerar ocorrências na central e na aba de problemas.
+- O teste da interface verifica o clique direto em 215 linhas, o cancelamento e a reversão.
+
 ## 0.6.4 · Correção em lote e carregamento leve
 
 - A Central de inconsistências tem as abas Por linha e Corrigir em lote. A prévia valida as mudanças antes da confirmação e permite desfazer o conjunto.

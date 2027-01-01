@@ -94,10 +94,23 @@ def sugerir_tipo(nome_coluna: str) -> str:
 
 
 def _cpf_numeros(valor):
+    """Aceita dígitos, a máscara de CPF e inteiros lidos como decimais pelo Excel."""
     texto = str(valor).strip()
-    if not re.fullmatch(r"[0-9.\s-]+", texto):
+    if re.fullmatch(r"[0-9]{9,11}\.0+", texto):
+        texto = texto.split(".")[0]
+    if not re.fullmatch(r"[0-9]+(?:-[0-9]{2})?|[0-9]{1,3}[. ][0-9]{3}[. ][0-9]{3}[- ]?[0-9]{2}", texto):
         return ""
     return re.sub("[^0-9]", "", texto)
+
+
+def recuperar_cpf(valor):
+    """Só repõe zeros à esquerda. Os dois verificadores precisam já existir."""
+    numeros = _cpf_numeros(valor)
+    if len(numeros) in (9,10):
+        candidato = numeros.zfill(11)
+        if validar_cpf(candidato):
+            return candidato
+    return None
 
 
 def validar_cpf(valor: object) -> bool:
@@ -388,6 +401,7 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, e
             for i in conflitos:
                 registrar(i, "Matrícula", "Matrícula repetida com dados diferentes. Ambas as linhas foram mantidas.", "")
 
+    recuperados_cpf = 0
     invalidos_cpf = 0
     repetidos_cpf = 0
     if regras.get("tratar_cpf", False):
@@ -397,17 +411,22 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, e
             if tipos.get(coluna) != "CPF":
                 continue
             original = limpos[coluna].copy()
+            # A origem fica intacta. O mesmo tratamento vale para pessoas, RH e vendas.
             digitos = original.map(_cpf_numeros)
-            validos = original.map(lambda v: pd.NA if valor_vazio(v) else validar_cpf(v))
-            # Na revisão de RH, os inválidos vão para a aba de problemas.
-            # Só os que ficaram preenchidos podem aparecer como repetidos no painel.
-            if usar_rh:
-                digitos = digitos.where(validos.eq(True).fillna(False), "")
-            contagens = digitos[digitos.map(len).eq(11)].value_counts()
-            repetidos = digitos.map(lambda cpf: bool(contagens.get(cpf, 0) > 1) if cpf else pd.NA)
-            limpos[coluna] = original.map(
-                lambda valor: pd.NA if valor_vazio(valor) else formatar_cpf(valor)
-            )
+            curtos = digitos.map(len).isin([9,10])
+            if curtos.any():
+                recuperados = digitos[curtos].map(recuperar_cpf).dropna()
+                recuperados_cpf += len(recuperados)
+                digitos.loc[recuperados.index] = recuperados
+            validos = digitos.map(validar_cpf).astype(object)
+            validos.loc[original.map(valor_vazio).astype(bool)] = pd.NA
+            # A repetição é uma informação estatística do painel, nunca um erro.
+            digitos_validos = digitos.where(validos.eq(True).fillna(False), "")
+            repetidos = digitos_validos.duplicated(keep=False).astype(object)
+            repetidos.loc[digitos.eq("")] = pd.NA
+            repetidos.loc[validos.eq(False).fillna(False)] = False
+            limpos[coluna] = [pd.NA if valor_vazio(v) else formatar_cpf(d if len(d) == 11 else v)
+                              for d, v in zip(digitos, original)]
             adicionar_status(f"{coluna}_valido", validos)
             adicionar_status(f"{coluna}_repetido", repetidos)
             invalidos = validos.eq(False).fillna(False).astype(bool)
@@ -415,10 +434,6 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, e
             for indice in limpos.index[invalidos]:
                 registrar(
                     indice, coluna, "CPF inválido", original.loc[indice]
-                )
-            for indice in limpos.index[duplicados]:
-                registrar(
-                    indice, coluna, "CPF repetido", original.loc[indice]
                 )
             if usar_rh:
                 limpos.loc[invalidos, coluna] = pd.NA
@@ -521,6 +536,8 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, e
         "valores_invalidos": valores_invalidos,
         "problemas_registrados": len(problemas),
     }
+    if recuperados_cpf:
+        resumo["cpfs_zeros_restaurados"] = recuperados_cpf
     if cabecalhos:
         resumo["cabecalhos_removidos"] = cabecalhos
     if usar_rh:
@@ -543,6 +560,9 @@ def revisar_campos(origem, limpos, tipos, selecionadas, registrar, motivos, orig
     # Em arquivos desconhecidos, só sinalize padrões. Nunca adivinhe uma correção.
     tem_numeros = any(tipos.get(c) in {"Valor", "Número"} for c in selecionadas)
     for c in selecionadas:
+        if tipos.get(c) == "CPF":
+            # O validador de CPF já registra o único alerta aplicável.
+            continue
         nome = significado(c)
         original = origem.loc[limpos.index,c]
         vazios = original.map(valor_vazio).astype(bool)
@@ -772,15 +792,6 @@ def _formatar_livro(livro, tipos, arquivos):
                         font=Font(color="542D00" if acessivel else "9C0006", bold=True),
                     ),
                 )
-            elif titulo.endswith("_repetido"):
-                dados.conditional_formatting.add(
-                    intervalo,
-                    FormulaRule(
-                        formula=[f"{letra}2=TRUE"],
-                        fill=preenchimento_atencao,
-                        font=Font(color="7F6000", bold=True),
-                    ),
-                )
 
     formatar_linhas(dados, 2, dados.max_row)
     resumo = livro["Resumo"]
@@ -867,6 +878,7 @@ _NOMES_RESUMO = {
     "linhas_vazias_removidas": "Linhas vazias removidas",
     "linhas_duplicadas_removidas": "Linhas duplicadas removidas",
     "cpfs_invalidos": "CPFs inválidos",
+    "cpfs_zeros_restaurados": "CPFs com zeros iniciais recuperados",
     "cpfs_repetidos": "CPFs repetidos",
     "datas_invalidas": "Datas impossíveis ou não reconhecidas",
     "valores_invalidos": "Valores não reconhecidos",

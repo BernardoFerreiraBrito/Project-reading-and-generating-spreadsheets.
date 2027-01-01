@@ -7,7 +7,7 @@
 **Da planilha ao painel, direto no seu computador.**
 
 [![Edição Windows](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml/badge.svg)](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml)
-[![Versão](https://img.shields.io/badge/Windows_x64-v0.6.4-17365e?labelColor=10192e)](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml)
+[![Versão](https://img.shields.io/badge/Windows_x64-v0.6.5-17365e?labelColor=10192e)](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml)
 [![Licença](https://img.shields.io/badge/licença-MIT-584099?labelColor=10192e)](LICENSE)
 
 **[↓ Última versão estável para Windows x64](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./releases/latest)**　 · 　[Novidades](CHANGELOG.md)　 · 　[Manual](Aplicativo/README.md)　 · 　[Contribuir](CONTRIBUTING.md)
@@ -27,7 +27,7 @@ Você recebe arquivos de vários lugares, precisa fechar os números do mês e q
 ## Primeiro uso
 
 > [!NOTE]
-> A edição 0.6.4 está em testes internos. Com acesso ao repositório, abra [as compilações para Windows](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml), escolha uma execução recente e baixe **Windows-para-conferencia** em **Artifacts**. Extraia o ZIP de conferência e depois o ZIP do programa. A atualização automática depende de uma versão estável acessível publicamente.
+> A edição 0.6.5 está em testes internos. Com acesso ao repositório, abra [as compilações para Windows](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml), escolha uma execução recente e baixe **Windows-para-conferencia** em **Artifacts**. Extraia o ZIP de conferência e depois o ZIP do programa. A atualização automática depende de uma versão estável acessível publicamente.
 
 1. Na [página de versões](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./releases/latest), baixe o arquivo cujo nome termina em **Windows-x64.zip**. Ele inclui o Python. Você pode usar o aplicativo sem instalar Excel ou Power BI.
 2. Extraia a pasta inteira em um local novo. Abra **Task automation project.exe** e mantenha a pasta **Aplicativo** ao lado dele.
@@ -96,7 +96,11 @@ A cópia em Excel reúne os dados limpos, o resumo e as linhas com problema. O p
 
 ### Como corrigir várias células de uma vez
 
-Em **Conferir linhas → Corrigir em lote**, escolha o motivo e clique em **Ver prévia**. Confira os exemplos, o número de células que vão mudar e os avisos que ficam para revisão. **Aplicar tudo** inclui todas as páginas do filtro. **Desfazer** reverte o lote enquanto a central está aberta.
+Em **Conferir linhas → Corrigir em lote**, clique em **Aplicar tudo**. O aplicativo verifica todas as páginas do filtro e pede confirmação. Para examinar os exemplos primeiro, use **Ver prévia**. A opção de deixar campos ilegíveis em branco começa desligada. **Desfazer** reverte o lote enquanto a central está aberta.
+
+A validação de CPF tenta recuperar zeros iniciais perdidos em documentos de 9 ou 10 dígitos. A central mostra apenas CPFs inválidos. Repetições continuam disponíveis para análise no painel de Pessoas.
+
+Veja o [plano de melhorias da central](Aplicativo/docs/EVOLUCAO.md#plano-de-melhorias-da-central).
 
 Se um erro de digitação se repete, selecione um exemplo em **Por linha** e escolha **Substituir valores iguais** na aba de lote. O aplicativo procura o mesmo valor na mesma coluna com o mesmo aviso. Veja [como usar as regras de correção](Aplicativo/README.md#correções-em-lote).
 

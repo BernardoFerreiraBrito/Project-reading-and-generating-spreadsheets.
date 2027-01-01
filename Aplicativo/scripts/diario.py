@@ -4,7 +4,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 import tkinter as tk
 import customtkinter as ctk
-from scripts import perfis, leitura, motor, visual as ui
+from scripts import perfis, leitura, motor, qualidade, visual as ui
 from scripts.painel_local import tabela, frase
 
 
@@ -263,47 +263,131 @@ def comparar_tela(app):
     return j
 
 
-def pendencias(app):
+def faixa_revisao(pai, revisao, acao):
+    """Aviso na tela, sem copiar nomes ou valores para o relatório compartilhável."""
+    faixa = ctk.CTkFrame(pai, fg_color=ui.PAINEL, corner_radius=9,
+                          border_color=ui.LARANJA, border_width=1)
+    faixa.columnconfigure(0, weight=1)
+    rotulo = ui.texto(faixa, revisao.titulo + "  ·  Os resultados podem variar.",
+                      13, ui.LARANJA, True, anchor="w", justify="left", width=1, wraplength=320)
+    rotulo.grid(row=0, column=0, sticky="ew", padx=12, pady=(7, 0))
+    detalhe = ui.texto(faixa, revisao.resumo, 12, ui.TEXTO, anchor="w", justify="left", width=1, wraplength=320)
+    detalhe.grid(row=1, column=0, sticky="ew", padx=12, pady=(0, 7))
+    def largura(e):
+        limite = max(118, int(rotulo.winfo_width() / faixa._get_widget_scaling()) - 5)
+        for label in (rotulo, detalhe):
+            if label.cget("wraplength") != limite:
+                label.configure(wraplength=limite)
+    rotulo.bind("<Configure>", largura, add="+")
+    ui.botao(faixa, text="Conferir linhas", command=acao, width=ui.tamanho_px(123),
+             height=34).grid(row=0, column=1, rowspan=2, padx=(0, 10), pady=8)
+    return faixa
+
+
+def pendencias(app, *, indices=None, pai=None, retirar=None):
+    """Acesso direto à origem. Dentro de um relatório ou exportação a consulta é só para leitura."""
     if app.dados_limpos is None:
         return messagebox.showinfo("Central", "Use Limpar para calcular as ocorrências.", parent=app)
-    j, area = janela(app, "Central de inconsistências",
-        "Selecione uma ocorrência, confira a origem e escreva a correção. A alteração vale para a cópia "
-        "de trabalho. Cada correção refaz a limpeza e descarta os filtros de exportação.")
+    leitura = pai is not None
+    instrucao = ("Confira as linhas desta seleção. Para corrigir, volte à prévia e clique em Conferir linhas."
+                 if leitura else "Cada correção refaz a limpeza da cópia e desfaz os filtros de exportação. "
+                 "Confira a origem antes de alterar um valor.")
+    j, area = janela(app, "Central de inconsistências", instrucao)
+    if pai is not None:
+        j.transient(pai)
+        def devolver(e):
+            if e.widget == j and pai.winfo_exists():
+                pai.grab_set()
+                pai.focus_set()
+        j.bind("<Destroy>", devolver, add="+")
     conteudo = ctk.CTkFrame(area, fg_color=ui.PAINEL)
     conteudo.pack(fill="x")
     desfazer = []
+    pagina = 0
+    grupo = "Todos os motivos"
+    tamanho = 100
 
     def mostrar():
+        nonlocal pagina, grupo
         for filho in conteudo.winfo_children():
             filho.destroy()
         itens = []
+        grupos = {}
         for (i, c), avisos in app.motivos.items():
+            if indices is not None and i not in indices:
+                continue
+            for aviso in avisos:
+                nome, orientacao = qualidade.ORIENTACOES[qualidade.grupo(aviso)]
+                grupos[nome] = orientacao
+                itens.append((i, c, aviso, nome))
+        if grupo not in grupos:
+            grupo = "Todos os motivos"
+        if not itens:
+            frase(conteudo, "Nenhuma ocorrência em aberto para as regras escolhidas.", ui.VERDE, True)
+            if desfazer:
+                def restaurar():
+                    i, c, valor = desfazer[-1]
+                    if app.corrigir_celula(i, c, valor):
+                        desfazer.pop()
+                        mostrar()
+                botao(linha(conteudo), "Desfazer", restaurar)
+            return
+        def escolher(novo):
+            nonlocal pagina, grupo
+            pagina, grupo = 0, novo
+            mostrar()
+        def mover(delta):
+            nonlocal pagina
+            pagina += delta
+            mostrar()
+        if grupo in grupos:
+            itens = [item for item in itens if item[3] == grupo]
+        ultima = (len(itens)-1) // tamanho
+        pagina = min(max(pagina, 0), ultima)
+        inicio = pagina * tamanho
+        lote = itens[inicio:inicio+tamanho]
+        frase(conteudo, f"{qualidade.numero(len(itens))} aviso(s) em "
+              f"{qualidade.numero(len({t[0] for t in itens}))} linha(s)  ·  Página {pagina+1} de {ultima+1}", ui.CIANO, True)
+        nav = linha(conteudo)
+        filtro = ui.menu(nav, values=["Todos os motivos", *sorted(grupos)], width=ui.tamanho_px(235), command=escolher)
+        filtro.set(grupo)
+        filtro.pack(side="left", padx=(0, 10))
+        if pagina:
+            botao(nav, "Anterior", lambda: mover(-1))
+        if pagina < ultima:
+            botao(nav, "Próxima", lambda: mover(1))
+        def origem(i):
             fonte = app.origens_linha.get(i, {})
-            itens.append((i, c, (fonte.get("arquivo", "Tabela"), fonte.get("linha", i + 2),
-                            c, " · ".join(avisos))))
-        frase(conteudo, f"{len(itens)} células para conferir", ui.CIANO, True)
+            arquivo = app.arquivos_ativos[0] if len(app.arquivos_ativos) == 1 else "Tabela"
+            return fonte.get("arquivo", arquivo), fonte.get("linha", i + 2)
         grade = tabela(conteudo, [("Origem", 208), ("Linha", 70), ("Campo", 156), ("Motivo", 350)],
-                       [t[2] for t in itens], 9)
+                       [(*origem(i), c, motivo) for i, c, motivo, _ in lote], 7)
         detalhe = frase(conteudo, "Escolha a linha com as setas ou com o mouse.")
+        dica = frase(conteudo, "", ui.LARANJA, True)
         edicao = linha(conteudo)
-        campo = ui.entrada(edicao, placeholder_text="Novo valor")
-        campo.pack(side="left", fill="x", expand=True, padx=(0, 10))
-        campo.nome_acessivel = "Valor corrigido"
+        if not leitura:
+            campo = ui.entrada(edicao, placeholder_text="Novo valor")
+            campo.pack(side="left", fill="x", expand=True, padx=(0, 10))
+            campo.nome_acessivel = "Valor corrigido"
 
         def selecionado():
-            return itens[grade.index(grade.selection()[0])] if grade.selection() else (None, None, None)
+            return lote[grade.index(grade.selection()[0])] if grade.selection() else (None,)*4
 
         def preencher(*_):
-            i, c, info = selecionado()
+            i, c, aviso, nome = selecionado()
             if i is None:
                 return
-            if c not in app.dados:
-                detalhe.configure(text="Confira este registro na origem. O aviso envolve vários campos.")
+            arq, linha_fonte = origem(i)
+            detalhe.configure(text=f"{arq}  ·  linha {linha_fonte}  ·  {c}\n{aviso}")
+            dica.configure(text=grupos[nome])
+            if leitura:
                 return
-            valor = texto(app.dados.at[i, c])
-            detalhe.configure(text=f"{info[0]}  /  linha {info[1]}  /  {c}  /  {valor or '(vazio)'}")
+            campo.configure(state="normal")
             campo.delete(0, "end")
-            campo.insert(0, valor)
+            if c not in app.dados:
+                campo.configure(state="disabled")
+                return
+            campo.insert(0, texto(app.dados.at[i, c]))
 
         def aplicar(voltar=False):
             if voltar:
@@ -311,7 +395,7 @@ def pendencias(app):
                     return
                 i, c, novo = desfazer[-1]
             else:
-                i, c, _ = selecionado()
+                i, c, _, _ = selecionado()
                 if c not in app.dados:
                     return
                 novo = campo.get()
@@ -326,13 +410,25 @@ def pendencias(app):
                 mostrar()
 
         grade.bind("<<TreeviewSelect>>", preencher)
-        if itens:
-            grade.selection_set(grade.get_children()[0])
+        grade.selection_set(grade.get_children()[0])
+        preencher()
+        if not leitura:
             botao(edicao, "Corrigir e validar", aplicar, True)
-        if desfazer:
-            botao(edicao, "Desfazer", lambda: aplicar(True))
-        if not itens:
-            frase(conteudo, "Nenhuma ocorrência em aberto para as regras escolhidas.", ui.VERDE)
+            if desfazer:
+                botao(edicao, "Desfazer", lambda: aplicar(True))
+        if retirar is not None:
+            def excluir_do_painel():
+                i, c, _, _ = selecionado()
+                if i is None:
+                    return
+                arq, numero = origem(i)
+                if messagebox.askokcancel("Retirar do painel", f"{arq}  ·  linha {numero}\n"
+                        "Retirar esta linha inteira somente deste painel e de seus relatórios? "
+                        "O Excel continua intacto. Use Reincluir para desfazer.", parent=j, default="cancel"):
+                    j.destroy()
+                    retirar(i)
+            botao(edicao, "Retirar do painel", excluir_do_painel)
+        botao(edicao, "Fechar", j.destroy)
     mostrar()
     return j
 

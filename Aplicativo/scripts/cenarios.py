@@ -2,6 +2,9 @@
 import re
 import unicodedata
 
+from scripts.moedas import cabecalho
+
+LUCRO = ("lucro líquido", "lucro", "lucro bruto", "resultado líquido", "ganho líquido")
 CAPITAL = ("capital", "principal", "valor inicial", "capital inicial", "valor aplicado", "valor principal")
 TAXA = ("taxa", "taxa de juros", "taxa mensal", "taxa anual", "taxa por período",
         "taxa decimal", "taxa (%)", "taxa %", "taxa de juros (%)", "taxa mensal (%)", "taxa anual (%)")
@@ -48,12 +51,16 @@ EQUIVALENTES = {
     "opportunity id": "id oportunidade", "stage": "etapa", "opportunity value": "valor da proposta",
     "expected delivery": "entrega prevista", "actual delivery": "entrega realizada",
     "shipping date": "data de envio", "carrier": "transportadora", "freight": "frete",
+    "profit": "lucro", "net profit": "lucro liquido", "gross profit": "lucro bruto",
+    "net income": "lucro liquido", "revenue": "faturamento", "sales": "faturamento",
+    "profit date": "data", "datum": "data", "fecha": "data", "date de vente": "data da venda",
     "currency": "moeda", "currency code": "moeda", "country": "pais", "date": "data",
 }
 
 
 def significado(nome):
     # Reconhece OrderAmount, order_amount e order_amount_raw sem usar trechos de qualquer texto.
+    nome = cabecalho(nome)[0]
     token = chave(re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(nome))).removesuffix(" raw")
     return EQUIVALENTES.get(token, token)
 
@@ -88,7 +95,7 @@ def detectar(colunas):
             tem("produto", "item", "vendedor", "canal de vendas") and
             tem(*TOTAL, *QUANTIDADE, "valor unitário", "preço unitário", "preço")):
         return "Vendas"
-    if tem(*ENTRADAS, *SAIDAS, "saldo") or (tem(*TAXA) and tem(*PRAZO, *REGIME, "valor")):
+    if tem(*LUCRO) or tem(*ENTRADAS, *SAIDAS, "saldo") or (tem(*TAXA) and tem(*PRAZO, *REGIME, "valor")):
         return "Financeiro"
     if (tem("CPF", "documento", "CPF cliente", "CPF do cliente", "matrícula", *SETOR, *ADMISSAO, "cargo")
             and tem("nome", "nome completo", "id pessoa", "data de cadastro", "cliente", "colaborador",

@@ -1,4 +1,6 @@
-Task automation project 0.6.1 · BernardoFerreiraBrito · Licença MIT
+Task automation project 0.6.3 · BernardoFerreiraBrito · Licença MIT
+
+Se aparecer um aviso, clique em Conferir linhas. Veja a coluna, o motivo e o possível impacto. Corrija apenas valores confirmados na fonte.
 
 TASK AUTOMATION PROJECT    |    Windows x64
 
@@ -33,7 +35,7 @@ HISTÓRICO OPCIONAL
 O salvamento vem desativado. Em F8, escolha Manual, clique em Aplicar modo
 e confirme. Use Salvar cópia para guardar um trabalho. Em Automático, as
 tabelas abertas passam a ser salvas. O banco local contém dados originais,
-inclusive colunas desmarcadas. A edição 0.6.1 protege o histórico com sua
+inclusive colunas desmarcadas. A edição 0.6.3 protege o histórico com sua
 conta do Windows. Use a mesma conta neste computador. Em F8, acesse
 Segurança e cópias para criar e conferir seu backup protegido.
 Feche versões antigas antes de migrar. Elas não abrem o banco convertido.
@@ -58,3 +60,7 @@ O guia detalhado fica em Aplicativo/README.md.
 F9   Pergunte quanto vendeu em um mês e depois peça o resultado por vendedor.
 F11  Integração com sistemas. Gere um exemplo fictício e valide os dois arquivos.
 O EXE desta edição ainda não tem assinatura de editor Windows. Veja SECURITY.md no GitHub.
+
+Para analisar lucro em moedas diferentes, indique a sigla na coluna Moeda.
+Em Relatório, escolha Moeda, Agrupar datas e Período. Personalizar controla
+os gráficos e abreviações. F2 mostra o valor completo dos cartões.

@@ -131,6 +131,15 @@ class Fidelidade(unittest.TestCase):
             ("Datas impossíveis ou não reconhecidas", 2),
             ("Valores não reconhecidos", valores_invalidos), ("Ocorrências registradas", len(erros)),
         ]
+        # As orientações ficam no fim da aba de resumo. Validamos as contagens
+        # separadamente das mensagens de cada célula da tabela de problemas.
+        resumo.append(("Conferência antes dos filtros", "Veja arquivo, linha e campo na aba Linhas com problema."))
+        cpf = ("CPF para conferir (2)", "Confira o documento no cadastro de origem. Não deduza os dígitos ausentes.")
+        repeticao = (f"Identificação repetida ({repetidos})", "Pode haver mais de um item ou vínculo para o mesmo código. Confira antes de excluir.")
+        resumo.extend([repeticao, cpf] if repetidos > 2 else [cpf, repeticao])
+        resumo.append(("Data para revisar (2)", "O registro pode ficar fora do mês escolhido. Confira dia e mês ou selecione Data BR, Data Europa ou Data EUA."))
+        if valores_invalidos:
+            resumo.append(("Valor não reconhecido (1)", "O valor ficou em branco e pode faltar na soma. Confira o separador decimal e a moeda."))
         destino = Path(pasta.name) / "resultado.xlsx"
         motor.salvar_excel(destino, resultado.dados, resultado.resumo, resultado.problemas, tipos, [nome])
         self.assertEqual(antes, origem.read_bytes())

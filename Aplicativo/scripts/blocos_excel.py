@@ -10,6 +10,7 @@ from openpyxl.utils import get_column_letter
 import pandas as pd
 
 from scripts.cenarios import chave, TAXA, significado
+from scripts import moedas
 
 _TAXAS = {chave(taxa) for taxa in TAXA}
 _TOTAL = {"total", "total geral", "totais", "subtotal", "sub total", "soma", "grand total"}
@@ -193,11 +194,11 @@ def moeda_excel(celula):
     if not mascara or type(celula.value) not in (int, float):
         return None
     mascara = mascara.replace("[$", "").replace("\\", "")
-    m = re.search(r"US\$|R\$|GBP|EUR|USD|BRL|£|€|\$", mascara)
+    m = re.search(moedas.PADRAO, mascara)
     if m:
         # A vírgula aqui mantém os milésimos de um preço unitário em reais.
         valor = format(Decimal(str(celula.value)), "f").replace(".", ",")
-        return m[0] + " " + valor if m[0] in ("BRL", "R$") else m[0] + " " + valor.replace(",", ".")
+        return m[0] + " " + valor if m[0] in ("BRL", "R$", "EUR", "€") else m[0] + " " + valor.replace(",", ".")
     return None
 
 

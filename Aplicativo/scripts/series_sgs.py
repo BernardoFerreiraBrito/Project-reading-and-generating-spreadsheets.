@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 
 import pandas as pd
+from scripts import periodos as ciclos
 
 COLUNA = "Série SGS"
 TODAS = "Todas as séries SGS"
@@ -52,7 +53,7 @@ def formatar_medida(valor):
     return f"{numero:,.{casas}f}".translate(str.maketrans(",.", ".,"))
 
 
-def painel_series(dados, periodo, categoria, numeros):
+def painel_series(dados, periodo, categoria, numeros, ao_filtrar=None, frequencia="Mensal"):
     """Filtra por série e mês. As observações ficam separadas, mesmo na mesma data."""
     nomes = {str(c).strip().casefold(): c for c in dados.columns}
     data, valor = nomes.get("data"), nomes.get("valor")
@@ -75,6 +76,8 @@ def painel_series(dados, periodo, categoria, numeros):
     else:
         avisos.append("Marque a coluna valor para ver as medidas.")
     meses = datas.dt.strftime("%Y-%m").fillna("Sem data")
+    calendario = meses
+    meses = ciclos.agrupar(calendario, frequencia)
     periodos = sorted(meses.unique().tolist())
     filtro = pd.Series(True, index=dados.index)
     if periodo in periodos:
@@ -86,6 +89,11 @@ def painel_series(dados, periodo, categoria, numeros):
     else:
         categoria = "Todas"
 
+    ciclos.conferir(calendario, meses, filtro, frequencia, avisos)
+    if frequencia != "Mensal":
+        avisos.append("As observações originais foram mantidas. Taxas e saldos não foram somados.")
+    if ao_filtrar is not None:
+        ao_filtrar(dados.index[filtro])
     linhas = int(filtro.sum())
     completas = int((filtro & datas.notna() & medidas.notna() & codigos.ne("Sem código")).sum())
     series = []

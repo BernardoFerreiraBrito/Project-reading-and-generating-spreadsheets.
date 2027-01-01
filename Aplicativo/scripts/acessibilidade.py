@@ -181,6 +181,9 @@ class Apoio:
             itens.append("Colunas na prévia " + self.contadores[2].cget("text"))
         if self.dados_limpos is not None:
             itens.append(f"Ocorrências antes de filtrar {len(self.linhas_problema)}")
+            revisao = getattr(self, "revisao_atual", None)
+            if revisao is not None:
+                itens.append(revisao.explicar(self.origens_linha))
         messagebox.showinfo("Leitura da etapa", "\n\n".join(filter(None, itens)), parent=janela)
 
     def ler_linha(self):

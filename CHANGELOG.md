@@ -1,5 +1,19 @@
 # Histórico de versões
 
+## 0.6.3 · Períodos, moedas e gráficos
+
+- Filtros mensais, trimestrais e semestrais por ano, com aviso de meses sem registros.
+- Leitura de lucro, códigos monetários, símbolos e datas internacionais. Filtro por moeda sem conversão cambial.
+- Valores abreviados nos cartões e gráficos. F2 preserva a leitura completa. Escolha automática ou manual e gráficos no PDF.
+- Avisos sobre pedidos em arquivos diferentes e valores fora do padrão. Retirada reversível de linhas somente no painel.
+
+## 0.6.2 · Avisos durante a leitura e a geração de relatórios
+
+- A prévia, a exportação e o painel mostram as linhas com alertas e o possível impacto dos dados na análise.
+- A central de inconsistências permite filtrar por motivo e navegar em páginas de cem avisos. A edição ocorre na cópia de trabalho.
+- A limpeza sinaliza possíveis subtotais e misturas de formatos. Cada filtro do painel recalcula as linhas afetadas.
+- O carregamento mostra a operação em curso, inclusive ao calcular indicadores e salvar relatórios. O Excel traz orientações na aba Resumo.
+
 ## 0.6.1 · Conferência de dados e orientação na tela
 
 - Indicador de carregamento, tempo decorrido, bloqueio de ações simultâneas e destaque da próxima etapa.

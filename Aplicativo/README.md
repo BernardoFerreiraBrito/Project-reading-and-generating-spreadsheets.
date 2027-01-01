@@ -8,10 +8,35 @@ Aplicativo local para conferir Excel, CSV, TSV, TXT, JSON e bancos locais, corri
 
 [Primeiros passos](#primeira-experiência) · [Importar](#como-importar) · [Limpeza](#como-conferir-a-limpeza) · [Painéis](#modelos-e-conferência-dos-números) · [Integração](#integrar-com-outros-sistemas)
 
-## Novidades da versão 0.6.1
+## Quando aparecer um aviso
+
+Na prévia, clique em **Conferir linhas**. A faixa indica quantas linhas precisam de atenção. Uma mesma linha pode ter vários avisos. Na central, filtre pelo motivo para ver o arquivo, a posição de origem, a coluna e a orientação. **Corrigir e validar** refaz a limpeza na cópia e remove os filtros da exportação. **Desfazer** recupera o valor anterior. O arquivo de entrada permanece intacto.
+
+Se o valor de uma venda vier como “a confirmar”, a conversão para número pode deixá-lo em branco. Essa venda pode entrar na contagem e ficar fora da soma. Procure o valor correto na fonte antes de editar. Um subtotal junto dos itens, por outro lado, pode aumentar a soma indevidamente. Confira a área no Excel com F7.
+
+Durante a exportação, consulte os avisos antes de filtrar. Depois de salvar, a prévia e os indicadores consideram o recorte escolhido. O Excel registra as orientações no **Resumo** e o detalhe na aba **Linhas com problema**, antes de filtrar. Os avisos internos de revisão ficam fora das cópias HTML e PDF.
+
+A opção **Avisar sobre lacunas e inconsistências** também aponta uma possível mistura de formatos quando uma coluna de texto tem ao menos dez campos preenchidos e 90% ou mais parecem números. O programa mantém o texto para conferência. Essa regra é um indício, não mede a precisão da tabela. Quando uma informação parece válida, compare com um cadastro de referência usando F11.
+
+## Moedas e períodos
+
+1. Em **Conferir**, verifique o tipo das colunas. **Data EUA** lê 03/04/2025 como 4 de março. **Data BR** e **Data Europa** leem 3 de abril. No automático, o programa busca datas que só admitem uma das duas ordens, por arquivo e padrão. Com um título em português e sem outra evidência, pressupõe dia primeiro. Com um título genérico em inglês, uma data ambígua fica para revisão. Ano primeiro, como 2025-04-03, evita essa dúvida.
+2. Use títulos como **Lucro**, **Lucro líquido**, **Profit**, **Net Profit**, **Faturamento** ou **Revenue**. Informe a unidade no título, como **Lucro (EUR)**, no valor, como **US$ 1,234.56**, ou em uma coluna **Moeda** ou **Currency**. Prefira o código de três letras. Em uma fonte única, se só uma moeda aparece na coluna, o programa usa essa unidade nos números sem símbolo. Se a única sigla for USD, ele interpreta $ como USD nessa coluna. Selecione a coluna Moeda junto dos valores para declarar a unidade em cada linha. Símbolos como $ ou ¥ sozinhos podem representar países diferentes. A lista de códigos fica em [moedas.py](scripts/moedas.py).
+3. Com **Converter valores** ativo, confira as colunas auxiliares de moeda. Uma célula vazia fica sem valor. Um conflito entre a sigla e o símbolo gera um aviso. Em **Relatório**, selecione **Moeda** para isolar uma unidade. Somar moedas diferentes exigiria uma taxa e uma data de câmbio. O aplicativo não realiza essa conversão. O cartão de lucro depende dos valores já informados pela empresa.
+4. **Agrupar datas** começa em **Mensal**. **Trimestral** usa janeiro a março, abril a junho, julho a setembro e outubro a dezembro. **Semestral** usa janeiro a junho e julho a dezembro. Escolha o ano e o intervalo em **Período**. Meses sem registro geram um aviso de cobertura. Registros sem data válida ficam em **Sem data**. As séries do Banco Central preservam cada observação.
+5. **Personalizar** permite escolher gráficos manualmente ou restaurar o modo automático. Linhas mostram evolução no tempo. Para categorias, experimente barras, colunas ou rosca. Com valores negativos ou todos iguais a zero, a rosca dá lugar às barras. Comparações de preços e séries do Banco Central têm apresentação própria.
+6. **R$ 6 tri** significa R$ 6.000.000.000.000,00. A abreviação arredonda somente o que aparece na tela ou no cartão exportado. Use **F2** no painel ou desative **Abreviar valores grandes** antes da apresentação para ver o número completo.
+
+### Quando o total parece exagerado
+
+Com **Avisar sobre lacunas e inconsistências**, confira subtotais e pedidos em mais de um arquivo. O aplicativo também destaca valores absolutos a partir de um trilhão ou que atendam a três critérios simultâneos. O valor absoluto alcança 1.000, corresponde a pelo menos 100 vezes a mediana das magnitudes na mesma unidade e há cinco ou mais valores preenchidos diferentes de zero. A conferência do Banco Central separa as séries.
+
+**Conferir linhas → Retirar do painel** retira a linha inteira deste painel e de suas exportações. **Reincluir** restaura as linhas retiradas. Essa escolha é temporária e preserva o Excel. Um lançamento grande pode ser legítimo. Compare com o documento do pedido antes de apresentar.
+
+## Recursos de leitura e conferência
 
 - Ao abrir ou juntar arquivos, acompanhe a etapa atual. Operações rápidas dispensam a animação. No modo iniciante, o próximo botão recebe destaque. O alto contraste mantém a indicação sem pulsar.
-- Em **Conferir**, revise as datas. Use **Data BR** para dia/mês, **Data EUA** para mês/dia e **Data Excel** para números de série do calendário de 1900. Sem indicação suficiente, o modo automático pode deixar datas para revisão. Para manter horas, escolha **Texto**.
+- Em **Conferir**, revise as datas. Use **Data BR** ou **Data Europa** para dia/mês, **Data EUA** para mês/dia e **Data Excel** para números de série do calendário de 1900. Sem indicação suficiente, o modo automático pode deixar datas para revisão. Para manter horas, escolha **Texto**.
 - Ao limpar, marque **Avisar sobre lacunas e inconsistências**. Veja no **F11** os campos sem informação, possíveis devoluções, códigos repetidos e diferenças entre quantidade × preço e total. Descontos e brindes podem explicar alguns alertas.
 - Em **F11 → Comparar versões → Validar com referência**, selecione um cadastro correto, a aba e a chave. A referência deve ter um identificador único por registro. Confira valores diferentes, códigos ausentes e duplicatas. A comparação não edita os arquivos.
 - Os modelos leem vários títulos em inglês. Confira a moeda antes de somar. O programa não consulta câmbio. Use a mesma unidade de tempo no prazo e na taxa de juros.
@@ -24,7 +49,7 @@ Aplicativo local para conferir Excel, CSV, TSV, TXT, JSON e bancos locais, corri
 
 O assistente reconhece frases curtas, usa exemplos fictícios e consulta os indicadores disponíveis. A comparação usa os valores exibidos no painel. Confira o período da resposta. A conversa é temporária e não aciona alterações nos dados. A interpretação tem limites de vocabulário e de filtros.
 
-## Versão 0.6.1 para Windows x64
+## Versão 0.6.3 para Windows x64
 
 Use **F1** para alto contraste, letras maiores e a opção de lembrar ajustes neste computador. **F2** descreve a etapa, **F3** lê a linha da prévia e **F10** abre o menu de ações. O funcionamento com leitores de tela externos precisa de validação adicional.
 
@@ -47,7 +72,7 @@ Use **F1** para alto contraste, letras maiores e a opção de lembrar ajustes ne
 - A comparação usa texto nas colunas comuns. A ordem das linhas não importa. Espaços externos na chave são ignorados. Uma mudança de formato pode aparecer como alteração. A planilha de diferenças é legível e pode conter identificadores. As colunas autodeclaradas reconhecidas ficam fora dela.
 - A central trabalha com os avisos da última limpeza. A edição afeta a cópia em memória. É possível desfazer enquanto a central estiver aberta. Depois de editar, refaça filtros e ordenação. A origem em disco permanece intacta.
 - A automação considera os arquivos novos ou modificados na pasta escolhida, sem subpastas. A cada quatro segundos confere tamanho e data. Aguarda duas observações iguais. Só processa o formato esperado pelo perfil. Feche os arquivos antes de copiá-los. Evite bancos em uso e pastas sincronizadas. Um item sinalizado precisa de revisão manual ou de uma nova gravação para entrar na fila. O monitor encerra com a sessão.
-- As escolhas de painel duram até fechar o aplicativo. O PDF organiza os grupos em barras e tabelas para impressão. Rótulos extensos podem ser abreviados. Use o Excel para consultar os registros completos. O assistente calcula com a seleção atual, antes dos filtros temporários do painel. Ele não executa comandos, SQL ou código digitado.
+- As escolhas de painel duram até fechar o aplicativo. O PDF organiza os grupos em gráficos e tabelas para impressão. Rótulos extensos podem ser abreviados. Use o Excel para consultar os registros completos. O assistente calcula com a seleção atual, antes dos filtros temporários do painel. Ele não executa comandos, SQL ou código digitado.
 - F6 usa a API pública do repositório BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets. e exige a versão estável, nome e endereço esperados e o SHA-256 publicado pelo GitHub. Os arquivos ficam em %LOCALAPPDATA%\Task automation project\atualizacoes. O atualizador confere a integridade do ZIP. A verificação da prova de origem é separada. O EXE desta edição ainda não tem assinatura de editor para Windows. Fora dessa opção, não é preciso acessar o GitHub para tratar planilhas.
 
 ### Autodeclaração em Pessoas e RH
@@ -120,7 +145,7 @@ O modo escolhido vale para as próximas execuções na mesma conta do Windows. A
 
 ### Proteção do histórico e recuperação
 
-O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.6.1 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
+O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.6.3 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
 
 **Ao atualizar da versão 0.3.0 ou anterior**, feche as edições antigas e abra a versão nova. Se o banco já estava protegido, o F8 exibe o estado. Se aparecer **Proteger histórico**, o programa pausa novas gravações até você confirmar. A migração verifica o banco, cria uma cópia criptografada Antes_da_migracao com extensão .tapbak, abre e compara a cópia com o original e substitui o banco. O modo anterior é preservado. As versões antigas não abrem o histórico convertido.
 

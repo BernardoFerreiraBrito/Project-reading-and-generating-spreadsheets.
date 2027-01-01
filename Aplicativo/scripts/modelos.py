@@ -1,5 +1,6 @@
 """Estilos e desenhos comuns à janela (Canvas) e à página salva (SVG)."""
 import math
+from scripts import periodos
 
 
 if __package__:
@@ -77,7 +78,8 @@ def desenhar(serie, t, indice, largura=360):
     def abreviar(nome, limite):
         return nome[:limite-1] + "…" if len(nome) > limite else nome
     def valor(v):
-        return formatar(v, serie["moeda"]) + ("%" if serie.get("percentual") else "")
+        texto = formatar(v, serie["moeda"]) + ("%" if serie.get("percentual") else "")
+        return periodos.compacto(texto, serie.get("abreviar",True))
 
     itens = serie["itens"]
     estilo = serie.get("grafico", "barras")
@@ -122,8 +124,9 @@ def desenhar(serie, t, indice, largura=360):
         texto(centro, 92, len(itens), lado="middle", tamanho=17, forte=True)
         return formas
     if estilo in {"linha", "colunas"}:
-        datas = [(k, v) for k, v in itens if k != "Sem data"]
-        visiveis = datas[-8:]
+        temporal = serie.get("temporal", True)
+        datas = [(k, v) for k, v in itens if k != "Sem data" or not temporal]
+        visiveis = datas[-8:] if temporal else datas[:6]
         if not visiveis:
             texto(w/2, 80, "Sem datas válidas neste filtro", lado="middle")
             return formas
@@ -143,14 +146,17 @@ def desenhar(serie, t, indice, largura=360):
                 a = min(44, passo*.54)
                 ret(x-a/2, min(y(0),y(v)), a, abs(y(v)-y(0)), cor)
             else:
-                if anterior and int(data[:4])*12+int(data[5:]) == anterior[2]+1:
+                numero = periodos.eixo(data)[0] if temporal else j
+                if anterior and numero == anterior[2]+1:
                     linha(anterior[0], anterior[1], x, y(v), cor, 3)
-                anterior = (x, y(v), int(data[:4])*12+int(data[5:]))
+                anterior = (x, y(v), numero)
                 formas.append(("ponto", (x, y(v), 4), cor))
             if passo >= 49 or j % 2 == 0:
-                texto(x, 139, data[5:] + "/" + data[2:4], t["suave"], "middle", 11)
+                rotulo = periodos.eixo(data)[1] if temporal else abreviar(data, max(3, int(passo/7)))
+                texto(x, 139, rotulo, t["suave"], "middle", 11)
         texto(2, 10, "Maior  " + valor(max(v for _, v in visiveis)), t["texto"], forte=True)
-        texto(w-1, 157, f"{len(visiveis)} de {len(datas)} meses com dados", t["suave"], "end", 10)
+        unidade = "períodos" if temporal else "grupos"
+        texto(w-1, 157, f"{len(visiveis)} de {len(datas)} {unidade} com dados", t["suave"], "end", 10)
         return formas
 
     # Se houver negativos, a origem passa para o centro. Nunca faça uma fatia negativa.

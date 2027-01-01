@@ -70,6 +70,135 @@ class Teste(unittest.TestCase):
         self.assertIn((2,"Quantity"),r.motivos)
         self.assertEqual(len(motor.limpar(df,tipos,list(df),{}).dados),3)
 
+    def test_avisos_por_linha_e_filtro(self):
+        from scripts import qualidade
+        # Duas falhas da mesma linha. O segundo mês tem valor correto e não recebe o aviso.
+        df = pd.DataFrame({"ID venda":["001","002"],"Data":["01/01/2025","01/02/2025"],
+                           "Quantidade":["","1"],"Total":["segredo-fictício","20"]}, index=[10, 3])
+        tipos = {c:motor.sugerir_tipo(c) for c in df}
+        etapas = []
+        r = motor.limpar(df, tipos, list(df), dict(padronizar_datas=True,converter_valores=True,revisar_campos=True),
+                         etapa=etapas.append)
+        self.assertIn("Buscando possíveis divergências", etapas)
+        revisao = qualidade.avaliar(r.motivos, r.dados.index)
+        self.assertEqual(revisao.linhas,{10})
+        self.assertEqual(sum(revisao.contagem.values()), 2)
+        mensagem = revisao.explicar({10:{"linha":77}})
+        self.assertIn("linha 77", mensagem)
+        self.assertNotIn("segredo-fictício", mensagem)
+        recortes = []
+        for mes in ["2025-01", "2025-02"]:
+            painel = indicadores.analisar(r.dados.iloc[::-1], "Vendas", periodo=mes,
+                                          ao_filtrar=lambda indices: recortes.append(qualidade.avaliar(r.motivos,indices)))
+            self.assertNotIn("segredo-fictício", str(painel))
+            self.assertEqual(painel["linhas"], 1)
+        self.assertEqual([x.linhas for x in recortes], [{10},set()])
+        self.assertFalse(qualidade.avaliar(r.motivos, r.dados.index, ["Data"]).linhas)
+        self.assertEqual(df.at[10,"Total"], "segredo-fictício")
+
+    def test_subtotais_e_textos_atipicos(self):
+        df = pd.DataFrame({"Descrição":["Peça"]*9 + ["Subtotal"], "Medição":["13"]*9+["doze"],
+                           "Total":["10"]*9 + ["90"], "SKU":["100"]*9+["X"]})
+        tipos = {c:motor.sugerir_tipo(c) for c in df}
+        r = motor.limpar(df,tipos,list(df),dict(revisar_campos=True))
+        self.assertEqual(set(r.motivos), {(9,"Descrição"),(9,"Medição")})
+        pd.testing.assert_frame_equal(df, r.dados)
+        self.assertFalse(motor.limpar(df,tipos,list(df),{}).motivos)
+
+    def test_avisos_sgs_e_moedas(self):
+        df = pd.DataFrame({"Série SGS":["SGS 433","SGS 4390"], "data":["01/01/2024"]*2,
+                           "valor":[1, 2]}, index=[12, 19])
+        selecionadas = []
+        indicadores.analisar(df,"Genérico",categoria="SGS 4390",ao_filtrar=selecionadas.extend)
+        self.assertEqual(selecionadas,[19])
+        moedas = pd.DataFrame({"Total":["R$ 80","USD 20"]})
+        r = motor.limpar(moedas, {"Total":"Valor"}, ["Total"], dict(converter_valores=True))
+        self.assertFalse(r.motivos)
+        p = indicadores.analisar(r.dados, "Vendas")
+        self.assertEqual(p["moedas"], ["BRL","USD"])
+        self.assertEqual(dict(p["cartoes"])["Faturamento"], "—")
+        dolar = indicadores.analisar(r.dados, "Vendas", moeda="USD")
+        self.assertEqual(dict(dolar["cartoes"])["Faturamento"], "USD 20,00")
+
+    def test_moedas_e_periodos(self):
+        from scripts import periodos
+        df = pd.DataFrame({"Date":["12/31/2024","03/31/2025","04/01/2025","01/21/2026"],
+                           "Profit":["USD 100.70","USD 6,000,000,000,000.00","(USD 85.20)","€ 30"]})
+        t = {c:motor.sugerir_tipo(c) for c in df}
+        r = motor.limpar(df,t,list(df),dict(converter_valores=True,padronizar_datas=True,revisar_campos=True))
+        self.assertIn((1,"Profit"),r.motivos)
+        p = indicadores.analisar(r.dados,"Financeiro",tipos=t,frequencia="Trimestral")
+        self.assertEqual(dict(p["cartoes"])["Lucro"],"—")
+        self.assertEqual(p["periodos"],["2024-T4","2025-T1","2025-T2","2026-T1"])
+        p = indicadores.analisar(r.dados,"Financeiro",tipos=t,frequencia="Semestral",periodo="2025-S1",moeda="USD")
+        self.assertEqual(p["linhas"],2)
+        self.assertTrue(any("2 de 6 meses" in m for m in p["avisos"]))
+        exato = "USD 5.999.999.999.914,80"
+        self.assertEqual(dict(p["cartoes"])["Lucro"],exato)
+        self.assertEqual(periodos.compacto(exato),"USD 6 tri")
+        self.assertEqual(periodos.compacto(exato,False),exato)
+        self.assertEqual(periodos.compacto("R$ -45.200.000,00"),"R$ -45,2 mi")
+        self.assertEqual(periodos.compacto("EUR 999.999,99"),"EUR 1 mi")
+        nome = "Lucro por semestre"
+        op = {"graficos":"Manual", "formas":{nome:"Linha"}}
+        manual = personalizar.aplicar(p,op)
+        self.assertEqual(manual["series"][0]["grafico"],"linha")
+        self.assertEqual(personalizar.aplicar(p,dict(op,graficos="Automático"))["series"][0]["grafico"],"colunas")
+        h = relatorio_html.salvar_html(self.pasta/"prova.html",manual).read_text(encoding="utf8")
+        for v in ("USD 6 tri", exato, "2025-S1", "jan–jun"):
+            self.assertIn(v,h)
+        self.assertTrue(relatorio_pdf.salvar(self.pasta/"prova.pdf",manual).read_bytes().startswith(b"%PDF"))
+
+    def test_datas_por_arquivo_e_pedidos(self):
+        valores = ["03/04/2025", "01/31/2025", "03/04/2025", "31/01/2025", "14 février 2025"]
+        df = pd.DataFrame({"Date":valores, "Order ID":[1,2,1,3,4], "Total":[100,110,120,100,45000]})
+        origens = {i:{"arquivo":"A" if i < 2 else "B", "linha":i+2} for i in df.index}
+        regras = dict(converter_valores=True,padronizar_datas=True,revisar_campos=True)
+        r = motor.limpar(df,{c:motor.sugerir_tipo(c) for c in df},list(df),regras,origens,["A","B"])
+        self.assertEqual(r.dados["Date"].tolist(),["04/03/2025","31/01/2025","03/04/2025","31/01/2025","14/02/2025"])
+        self.assertIn("arquivos diferentes", r.motivos[0,"Order ID"][0])
+        self.assertIn("fora do padrão", r.motivos[4,"Total"][0])
+        self.assertEqual(r.dados.at[4,"Total"],45000)
+        for tipo, esperado in [("Data Europa","03/04/2025"), ("Data EUA","04/03/2025")]:
+            r = motor.limpar(df[:1],{"Date":tipo},["Date"],regras)
+            self.assertEqual(r.dados.at[0,"Date"],esperado)
+
+    def test_declaracao_de_moeda(self):
+        from scripts import blocos_excel
+        from openpyxl import Workbook
+        celula = Workbook().active["A1"]
+        celula.value = 1.234
+        celula.number_format = '"€" #,##0.000'
+        self.assertEqual(motor.converter_valor(blocos_excel.moeda_excel(celula)),1.234)
+        df = pd.DataFrame({"Data":["03/04/2025","03/12/2025"], "Lucro em EUR":["€ 1.234,56","(€ 30,00)"]})
+        tipos = {"Data":"Data Europa","Lucro em EUR":"Valor"}
+        r = motor.limpar(df,tipos,list(df),dict(converter_valores=True,padronizar_datas=True))
+        xlsx = self.pasta/"internacional.xlsx"
+        motor.salvar_excel(xlsx, r.dados, r.resumo, r.problemas, tipos, ["exemplo.csv"])
+        livro = load_workbook(xlsx)
+        try:
+            aba = livro["Dados limpos"]
+            self.assertEqual(aba["A2"].value.strftime("%Y-%m-%d"),"2025-04-03")
+            self.assertEqual(aba["B2"].value,1234.56)
+            self.assertIn("EUR",aba["B2"].number_format)
+            self.assertEqual(aba["B3"].value,-30)
+            self.assertEqual(dict(indicadores.analisar(r.dados,"Financeiro")["cartoes"])["Lucro"],"EUR 1.204,56")
+        finally:
+            livro.close()
+        self.assertEqual(motor.converter_valor("CHF 1’200.50"),1200.50)
+        self.assertEqual(motor.converter_valor("1 200,50 €"),1200.50)
+        self.assertEqual(motor.converter_valor("(USD 1,200)"),-1200.)
+        df = pd.DataFrame({"Lucro USD":["$50","20.20"], "Moeda":["USD","EUR"]})
+        r = motor.limpar(df,{"Lucro USD":"Valor","Moeda":"Texto"},list(df),dict(converter_valores=True))
+        self.assertEqual(set(r.motivos),{(1,"Lucro USD")})
+        p = indicadores.analisar(r.dados,"Financeiro",moeda="USD")
+        self.assertEqual(dict(p["cartoes"])["Lucro"],"USD 50,00")
+        df = pd.DataFrame({"Lucro USD":[50],"Lucro EUR":[40]})
+        self.assertEqual(dict(indicadores.analisar(df,"Financeiro")["cartoes"])["Lucro"],"—")
+        for sigla, esperado in [("USD","USD 50,00"),("EUR","EUR 40,00")]:
+            p = indicadores.analisar(df,"Financeiro",moeda=sigla)
+            self.assertEqual(dict(p["cartoes"])["Lucro"],esperado)
+
     def test_cadastro_referencia(self):
         ref=pd.DataFrame({"ID":["001","002"],"Cidade":["Cidade A","Cidade B"]})
         outra=pd.DataFrame({"ID":["001","002","002","003"],"Cidade":["Cidade A","Cidade B","C","D"]})

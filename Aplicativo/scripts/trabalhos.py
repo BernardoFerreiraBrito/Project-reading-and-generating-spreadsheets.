@@ -104,7 +104,7 @@ class Historico:
         self.atualizar_rotulo()
 
     def registrar(self, painel):
-        filtros = {k: painel[k] for k in ("periodo", "ate", "categoria", "dimensao") if k in painel}
+        filtros = {k: painel[k] for k in ("periodo", "ate", "categoria", "dimensao", "frequencia", "moeda") if k in painel}
         novo = dict(modelo=self.app.rotulo_tipo_relatorio.get(), filtros=filtros,
                     indicadores=[list(par) for par in painel["cartoes"]])
         if novo != self.painel:

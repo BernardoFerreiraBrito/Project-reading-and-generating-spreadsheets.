@@ -2,7 +2,7 @@
 from html import unescape
 from io import BytesIO
 from pathlib import Path
-from scripts import modelos
+from scripts import modelos, periodos
 from scripts.indicadores import formatar
 from scripts.relatorio_html import _texto
 from scripts.series_sgs import formatar_medida
@@ -76,10 +76,38 @@ def salvar(destino, p):
         escrever(36, y, nome, 14, forte)
         y -= 13
 
+    def grafico(serie, indice):
+        # Reaproveita as mesmas formas da janela e mantém a tabela com valores completos.
+        nonlocal y
+        t = modelos.pintar(modelos.estilo_serie(p["tipo"], indice, serie), paleta)
+        visivel = dict(serie, itens=[(seguro(k), v) for k, v in serie["itens"]])
+        c.saveState()
+        caixa(36, y-174, 522, 174, t["papel"])
+        for tipo, xy, tom, *extra in modelos.desenhar(visivel, t, indice, 500):
+            x, base = 47 + xy[0], y - 5 - xy[1]
+            c.setFillColor(HexColor(tom))
+            c.setStrokeColor(HexColor(tom))
+            if tipo == "texto":
+                texto, lado, tam, negrito = extra
+                c.setFont(forte if negrito else normal, tam * .9)
+                imprimir = {"start":c.drawString, "middle":c.drawCentredString, "end":c.drawRightString}
+                imprimir[lado](x, base - tam*.3, texto)
+            elif tipo == "linha":
+                c.setLineWidth(extra[0])
+                c.line(x, base, 47+xy[2], y-5-xy[3])
+            elif tipo == "ret":
+                c.rect(x, base-xy[3], xy[2], xy[3], fill=1, stroke=0)
+            elif tipo == "ponto":
+                c.circle(x, base, xy[2], fill=1, stroke=0)
+            else:
+                r = xy[2]
+                c.setLineWidth(extra[0])
+                c.arc(x-r, base-r, x+r, base+r, startAng=90-xy[3], extent=-min(359.99,xy[4]))
+        c.restoreState()
+        y -= 183
+
     pagina()
-    periodo = p.get("periodo") or "Todos"
-    if p.get("ate") and p["ate"] != "Mesmo mês":
-        periodo += " a " + p["ate"]
+    periodo = periodos.descricao(p)
     escrever(36, y, f"Período   {periodo}     ·     {p.get('dimensao') or 'Grupo'}   "
              f"{p.get('categoria') or 'Todas'}     ·     Linhas   {p['linhas']}", 10, forte, suave)
     y -= 16
@@ -90,17 +118,21 @@ def salvar(destino, p):
         caixa(x, y-60, 255, 60, tinta)
         caixa(x+11, y-49, 3, 38, cor[i % len(cor)], 1)
         escrever(x+23, y-20, nome, 10, forte, "#DFECF9", 219)
-        escrever(x+23, y-45, v, 18, forte, "#FFFFFF", 219)
+        escrever(x+23, y-45, periodos.compacto(v,p.get("abreviar", True)), 18, forte, "#FFFFFF", 219)
         if i % 2 or i == len(p["cartoes"])-1:
             y -= 68
+    if periodos.legenda(p):
+        escrever(36,y-6,periodos.legenda(p),9,normal,suave)
     y -= 20
     for i, serie in enumerate(p["series"]):
         itens = serie["itens"]
         if not itens:
             continue
-        if y < 90 + min(len(itens), 5)*24:
+        if y < (90 if p.get("sgs") else 275) + min(len(itens), 5)*24:
             pagina()
         titulo(serie["titulo"])
+        if not p.get("sgs"):
+            grafico(serie,i)
         pares = serie.get("grafico") == "pares"
         maior = max((abs(v) for _, v in itens if v is not None), default=0) or 1
         negativos = any(v is not None and v < 0 for _, v in itens)
@@ -116,7 +148,7 @@ def salvar(destino, p):
                 numero += "%"
             if pares:
                 a, b = serie["legendas"]
-                numero = f'{a}   {formatar(serie["par"][k], True)}     ·     {b}   {numero}'
+                numero = f'{a}   {formatar(serie["par"][k], serie.get("moeda",True))}     ·     {b}   {numero}'
             elif valor is not None:
                 origem = 320 if negativos else 240
                 tamanho = abs(valor)/maior * (80 if negativos else 160)

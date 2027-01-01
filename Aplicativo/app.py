@@ -27,7 +27,7 @@ import customtkinter as ctk
 import pandas as pd
 
 from scripts import visual as ui
-from scripts import inclusao, diario, teclado, motor, delimitados, versao
+from scripts import inclusao, diario, teclado, motor, delimitados, versao, qualidade
 from scripts.trabalhos import Historico
 from scripts.motor import sugerir_tipo, validar_cpf, formatar_cpf, converter_datas, converter_valor
 from scripts import series_sgs as sgs
@@ -41,7 +41,7 @@ TIPOS_DE_COLUNA = [
     "Texto",
     "Nome",
     "CPF",
-    "Data", "Data BR", "Data EUA", "Data Excel",
+    "Data", "Data BR", "Data Europa", "Data EUA", "Data Excel",
     "Valor",
     "Produto",
     "Vendedor",
@@ -92,6 +92,8 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         self.minsize(min(960, largura), min(570, altura))
 
         self.ocupado = False
+        self.motivos = {}
+        self.faixa_aviso = None
         self.arquivos: list[str] = []
         # Se duas fontes têm várias tabelas, cada arquivo lembra a sua escolha.
         self.tabelas_escolhidas: dict[str, str] = {}
@@ -402,6 +404,9 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                 self.legenda.pack(side="left", padx=13)
         faixa.bind("<Configure>", ajustar_legenda, add="+")
         ctk.CTkFrame(painel, fg_color=ui.BORDA, height=1).grid(row=1, column=0, sticky="ew", padx=1)
+        self.area_aviso = ctk.CTkFrame(painel, fg_color="transparent", height=1)
+        self.area_aviso.grid(row=1, column=0, sticky="ew", padx=10)
+        self.faixa_aviso = None
         self.quadro_tabela = tk.Frame(painel, bg=ui.PAINEL)
         quadro = self.quadro_tabela
         quadro.grid_columnconfigure(0, weight=1)
@@ -573,8 +578,11 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         try:
             dados, tipos = self.dados, self.tipos_colunas.copy()
             origens, fontes = self.origens_linha, list(self.arquivos_ativos)
-            resultado = ui.processar(self, "Limpando a planilha",
-                lambda: motor.limpar(dados, tipos, colunas_marcadas, regras, origens, fontes),
+            def limpar_e_conferir(etapa):
+                resultado = motor.limpar(dados, tipos, colunas_marcadas, regras, origens, fontes, etapa=etapa)
+                return resultado, qualidade.avaliar(resultado.motivos, resultado.dados.index)
+            resultado, revisao = ui.processar(self, "Limpando e verificando divergências",
+                limpar_e_conferir, com_progresso=True,
                 detalhe=f"Verificando {len(dados):,} linhas em uma cópia. Seus originais estão preservados.".replace(",", "."))
         except Exception as erro:
             self._mostrar_erro("Confira os tipos e as regras antes de limpar", erro)
@@ -587,6 +595,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         self.linhas_problema = resultado.problemas
         self.excluidas = resultado.excluidas
         self.motivos = resultado.motivos
+        self.revisao_atual = revisao
         linhas_vazias_removidas = resultado.resumo["linhas_vazias_removidas"]
         duplicadas_removidas = resultado.resumo["linhas_duplicadas_removidas"]
         invalidos_cpf = resultado.resumo["cpfs_invalidos"]
@@ -601,6 +610,11 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                     colunas_previa.append(coluna_status)
         self._mostrar_previa(colunas_previa)
 
+        from scripts import moedas
+        siglas = {v for c in colunas_marcadas if c+"_moeda" in limpos
+                  for v in limpos[c+"_moeda"].dropna().unique() if v in moedas.ACEITAS}
+        aviso_moedas = ("Moedas distintas. Use o filtro Moeda no relatório para analisar cada uma. "
+                        "O programa não converte câmbio.\n" if len(siglas)>1 else "")
         resumo = (
             f"Limpeza concluída para {', '.join(self.arquivos_ativos)}.\n\n"
             f"Linhas vazias removidas: {linhas_vazias_removidas}\n"
@@ -608,10 +622,10 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             f"CPFs inválidos: {invalidos_cpf} | CPFs repetidos: {repetidos_cpf}\n"
             f"Datas para revisar: {datas_invalidas} | Valores não reconhecidos: {valores_invalidos}\n"
             f"Ocorrências para conferir no F11: {len(self.linhas_problema)}\n"
-            + ("Datas ambíguas? Ajuste o tipo em Colunas para Data BR ou Data EUA.\n" if datas_invalidas else "")
+            + ("Datas ambíguas? Ajuste o tipo em Colunas para Data BR, Data Europa ou Data EUA.\n" if datas_invalidas else "")
             + (f"Cabeçalhos repetidos removidos: {resultado.resumo['cabecalhos_removidos']}\n"
                if resultado.resumo.get("cabecalhos_removidos") else "")
-            + "O arquivo original continua intacto."
+            + aviso_moedas + "O arquivo original continua intacto."
         )
         self.mensagem.set(
             f"Limpeza concluída. {linhas_vazias_removidas} linhas vazias e "
@@ -622,7 +636,13 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         if hasattr(self, "historico"):
             self.historico.automatico("limpeza")
         if not silencioso:
-            messagebox.showinfo("Resumo da limpeza", resumo + "\nUse F11 para revisar as ocorrências.")
+            if revisao.linhas:
+                messagebox.showinfo("Limpeza concluída com avisos",
+                    aviso_moedas + revisao.explicar(self.origens_linha) + "\n\nVocê pode continuar. Para localizar cada aviso, "
+                    "clique em Conferir linhas na prévia. O original está preservado.",
+                    icon="warning", parent=self)
+            else:
+                messagebox.showinfo("Resumo da limpeza", resumo + "\n" + revisao.titulo)
         return True
 
     def abrir_historico(self):
@@ -837,6 +857,12 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                      "Para usar a tabela completa, volte e clique em Limpar.",
                      13, ui.CIANO, True, wraplength=ui.tamanho_px(666), justify="left").pack(
                 anchor="w", padx=10, pady=(0, 5))
+        revisao = qualidade.avaliar(self.motivos, copia.index)
+        if revisao.linhas:
+            diario.faixa_revisao(ajustes, revisao, lambda: diario.pendencias(
+                self, indices=revisao.linhas, pai=janela)).pack(fill="x", padx=10, pady=6)
+            ui.texto(ajustes, "Avisos da tabela antes de aplicar o filtro abaixo.", 12, ui.SUAVE).pack(
+                anchor="w", padx=10, pady=(0, 6))
         quadro_ordem = ui.painel(ajustes)
         quadro_ordem.pack(fill="x", padx=6, pady=5)
         ctk.CTkLabel(quadro_ordem, text="Ordenação", font=ui.fonte(14, True), text_color=ui.CIANO).grid(
@@ -1017,6 +1043,9 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                     na_position="last",
                 ).drop(columns=coluna_auxiliar)
 
+            revisao_final = qualidade.avaliar(self.motivos, dados_finais.index)
+            aviso_final = (revisao_final.titulo + ". " + revisao_final.resumo if revisao_final.linhas
+                           else "O programa vai reabrir a cópia e conferir os valores gravados.")
             # Respeita a escolha manual feita no menu antes da exportação.
             tipo = self.rotulo_tipo_relatorio.get()
             nome_base = BASES_RELATORIO[tipo]
@@ -1051,9 +1080,9 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                 avisos_excel = [p for p in self.linhas_problema if not inclusao.identificar(p["coluna"])]
                 resumo, fontes = self.resumo_limpeza, list(self.arquivos_ativos)
                 ui.processar(self, "Salvando e conferindo o Excel",
-                    lambda: motor.salvar_excel(destino, dados_finais, resumo, avisos_excel, tipos, fontes,
-                                               ordenacao, filtro, substituir=True),
-                    detalhe=f"Preparando {len(dados_finais):,} linhas. O programa vai reabrir a cópia para conferir.".replace(",", "."))
+                    lambda etapa: motor.salvar_excel(destino, dados_finais, resumo, avisos_excel, tipos, fontes,
+                                               ordenacao, filtro, substituir=True, etapa=etapa), com_progresso=True,
+                    detalhe=f"Preparando {qualidade.numero(len(dados_finais))} linhas. " + aviso_final)
             except Exception as erro:
                 self._mostrar_erro("Não consegui salvar o arquivo novo", erro)
                 return
@@ -1074,7 +1103,9 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                 "Exportação concluída",
                 f"Arquivo criado:\n{destino}\n\n"
                 f"{len(dados_finais)} linhas exportadas e "
-                f"{len(self.linhas_problema)} ocorrências registradas.\n\n{orientacao}",
+                f"{len(avisos_excel)} avisos registrados antes dos filtros.\n\n"
+                + (revisao_final.explicar(self.origens_linha) + "\n\n" if revisao_final.linhas else "")
+                + orientacao,
             )
 
     def _aplicar_estilo_excel(self, caminho: Path) -> None:
@@ -1247,6 +1278,8 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
         self.caminho_exportado = None
         self.arquivos_ativos = [Path(p).name for p in fontes]
         self.origens_linha = origens
+        self.motivos = {}
+        self.excluidas = {}
         self.linhas_problema = []
         self.resumo_limpeza = {}
         self.botao_exportar.configure(state="disabled")
@@ -1368,9 +1401,18 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
             situacao, passo = "Original", 2
         colunas = list(dict.fromkeys(c for c in colunas if dados is not None and c in dados.columns))
         self.colunas_visiveis = colunas
+        if self.faixa_aviso is not None:
+            self.faixa_aviso.destroy()
+            self.faixa_aviso = None
+        self.revisao_atual = qualidade.avaliar(self.motivos, dados.index if passo >= 4 else ())
+        if self.revisao_atual.linhas:
+            self.faixa_aviso = diario.faixa_revisao(self.area_aviso, self.revisao_atual,
+                lambda: diario.pendencias(self, indices=self.revisao_atual.linhas if self.dados_exportar is not None else None))
+            self.faixa_aviso.pack(fill="x")
+        self.area_aviso.configure(height=1)
         valores = (
             len(self.arquivos_ativos), len(dados) if dados is not None else None, len(colunas),
-            len(self.linhas_problema) if self.dados_limpos is not None else None,
+            sum(self.revisao_atual.contagem.values()) if self.dados_limpos is not None else None,
         )
         for contador, valor in zip(self.contadores, valores):
             numero = "—" if valor is None else f"{valor:,}".replace(",", ".")
@@ -1410,7 +1452,7 @@ class AplicativoPlanilhas(Apoio, ctk.CTk):
                 if str(nome).endswith(("_valido", "_valida", "_repetido")):
                     textos[j] = {"True": "Sim", "False": "Não"}.get(textos[j], textos[j])
             tags = ["par" if i % 2 else "impar"]
-            if any((str(nome).endswith(("_valida", "_valido")) and str(v) == "False")
+            if previa.index[i] in self.revisao_atual.linhas or any((str(nome).endswith(("_valida", "_valido")) and str(v) == "False")
                    or (str(nome).endswith("_repetido") and str(v) == "True")
                    for nome, v in zip(colunas, linha)):
                 tags.append("pendencia")

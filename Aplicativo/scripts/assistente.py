@@ -201,7 +201,8 @@ def responder(dados, tipos, pergunta, modelo="Genérico"):
                     t = str(item).strip().upper()
                     if t:
                         moedas.add({"R$":"BRL","£":"GBP","€":"EUR","US$":"USD"}.get(t,t))
-        if len(moedas)>1 or moedas-{"GBP","BRL","USD","EUR","$","CAD","AUD","CHF","JPY","MXN"}:
+        from scripts.moedas import ACEITAS
+        if len(moedas)>1 or moedas-ACEITAS:
             return "Separe as moedas desta coluna antes de calcular."
         unidade = next(iter(moedas), "u.m." if significado(c)!=chave(c) else True)
         if unidade=="BRL":

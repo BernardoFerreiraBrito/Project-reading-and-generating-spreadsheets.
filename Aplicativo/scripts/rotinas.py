@@ -484,6 +484,11 @@ class Rotinas:
         concluidos = sum(r["estado"] == "Concluído" for r in resultados)
         alertas = sum(r["ocorrencias"] for r in resultados)
         frase(self.corpo, f"{concluidos} de {len(resultados)} concluídos    /    {alertas} ocorrências", ui.VERDE, True)
+        if alertas:
+            arquivos = sum(bool(r["ocorrencias"]) for r in resultados)
+            frase(self.corpo, f"Confira {arquivos} arquivo(s) com avisos. O resultado pode ficar incompleto. "
+                  "Veja a orientação no Resumo e a linha de origem na aba Linhas com problema de cada cópia.",
+                  ui.LARANJA, True)
         linhas = [(r["caminho"].name, r["estado"], r["linhas"], r["ocorrencias"], r["motivo"])
                   for r in resultados]
         self.grade = tabela(self.corpo, [("Arquivo", 170), ("Resultado", 105), ("Linhas", 72),

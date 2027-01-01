@@ -34,10 +34,14 @@ def _texto(valor) -> str:
     return escape(texto, quote=True)
 
 
-def _cartoes(itens) -> str:
+from scripts import periodos
+
+
+def _cartoes(itens, abreviar=True) -> str:
     # A lista de definições associa cada nome ao resultado para leitores de tela.
     return "".join(
-        f"<div><dt>{_texto(rotulo)}</dt><dd>{_texto(valor)}</dd></div>"
+        f'<div><dt>{_texto(rotulo)}</dt><dd title="{_texto(valor)}" aria-label="{_texto(valor)}">'
+        f'{_texto(periodos.compacto(valor, abreviar))}</dd></div>' 
         for rotulo, valor in itens
     )
 
@@ -239,9 +243,7 @@ def salvar_html(destino: str | Path, painel: dict) -> Path:
     if paleta in modelos.PALETAS:
         classe = "geral"
     tipo = "Banco Central · Séries temporais" if sgs else t["titulo"] if modelo in modelos.MODELOS else _texto(modelo)
-    periodo = painel.get("periodo") or "Todos"
-    if painel.get("ate") and painel["ate"] != "Mesmo mês":
-        periodo += " a " + painel["ate"]
+    periodo = periodos.descricao(painel)
     filtros = (
         ("Período", periodo),
         (painel.get("dimensao") or "Categoria", painel.get("categoria") or "Todas"),
@@ -274,7 +276,8 @@ def salvar_html(destino: str | Path, painel: dict) -> Path:
   </header>
   <h1>{tipo}</h1>
   <p class="filtros">{selecao}</p>
-  <dl class="cartoes">{_cartoes(painel["cartoes"])}</dl>
+  <dl class="cartoes">{_cartoes(painel["cartoes"], painel.get("abreviar", True))}</dl>
+  {('<small>'+periodos.legenda(painel)+'</small>') if periodos.legenda(painel) else ''}
   <div class="graficos">{graficos}</div>
   {_comparacao(painel.get("detalhe"))}
   {avisos}

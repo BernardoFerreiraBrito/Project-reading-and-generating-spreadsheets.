@@ -7,7 +7,7 @@
 **Da planilha ao painel, direto no seu computador.**
 
 [![Edição Windows](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml/badge.svg)](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml)
-[![Versão](https://img.shields.io/badge/Windows_x64-v0.6.1-17365e?labelColor=10192e)](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml)
+[![Versão](https://img.shields.io/badge/Windows_x64-v0.6.3-17365e?labelColor=10192e)](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml)
 [![Licença](https://img.shields.io/badge/licença-MIT-584099?labelColor=10192e)](LICENSE)
 
 **[↓ Última versão estável para Windows x64](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./releases/latest)**　 · 　[Novidades](CHANGELOG.md)　 · 　[Manual](Aplicativo/README.md)　 · 　[Contribuir](CONTRIBUTING.md)
@@ -27,7 +27,7 @@ Você recebe arquivos de vários lugares, precisa fechar os números do mês e q
 ## Primeiro uso
 
 > [!NOTE]
-> A edição 0.6.1 está em testes internos. Com acesso ao repositório, abra [as compilações para Windows](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml), escolha uma execução recente e baixe **Windows-para-conferencia** em **Artifacts**. Extraia o ZIP de conferência e depois o ZIP do programa. A atualização automática depende de uma versão estável acessível publicamente.
+> A edição 0.6.3 está em testes internos. Com acesso ao repositório, abra [as compilações para Windows](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./actions/workflows/windows.yml), escolha uma execução recente e baixe **Windows-para-conferencia** em **Artifacts**. Extraia o ZIP de conferência e depois o ZIP do programa. A atualização automática depende de uma versão estável acessível publicamente.
 
 1. Na [página de versões](https://github.com/BernardoFerreiraBrito/Project-reading-and-generating-spreadsheets./releases/latest), baixe o arquivo cujo nome termina em **Windows-x64.zip**. Ele inclui o Python. Você pode usar o aplicativo sem instalar Excel ou Power BI.
 2. Extraia a pasta inteira em um local novo. Abra **Task automation project.exe** e mantenha a pasta **Aplicativo** ao lado dele.
@@ -63,7 +63,23 @@ Para calcular um contrato, use **Capital**, **Taxa mensal**, **Meses** e **Regim
 
 </details>
 
+### Como apresentar o lucro do trimestre
+
+| Passo | Escolha no aplicativo |
+|:--|:--|
+| 1. Confira as datas | Em **Conferir**, escolha **Data EUA** para mês/dia ou **Data Europa** para dia/mês. |
+| 2. Separe as moedas | Em **Relatório → Moeda**, escolha por exemplo **USD** ou **EUR**. Os cálculos usam a moeda de origem. |
+| 3. Escolha o período | Em **Agrupar datas**, escolha **Trimestral**. Em **Período**, **2025-T1** reúne janeiro, fevereiro e março de 2025. |
+| 4. Revise os totais | Em **Conferir linhas**, veja o motivo do alerta. Use **Retirar do painel** para simular o resultado sem o lançamento. **Reincluir** desfaz a retirada. |
+| 5. Prepare a apresentação | Em **Personalizar**, mantenha os gráficos automáticos ou escolha a apresentação de cada série. **F2** lê os valores completos dos cartões. |
+
+O painel usa o lucro informado na planilha. Para conhecer o formato das colunas e os limites da leitura, veja [Moedas e períodos](Aplicativo/README.md#moedas-e-períodos).
+
 ## Conferência
+
+> [!IMPORTANT]
+> **Uma linha pode ter mais de um aviso.** Clique em **Conferir linhas** para ver onde está a dúvida e como ela pode afetar a conta. Se um preço estiver ilegível, por exemplo, o faturamento pode ficar incompleto. Confira a origem e corrija a cópia ou continue com a ressalva. Ao mudar os filtros do painel, os alertas acompanham os registros exibidos.
+
 
 | Entrada | O que conferir |
 |:--|:--|

@@ -6,7 +6,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import customtkinter as ctk
 
-from scripts import personalizar, teclado, visual as ui, modelos
+from scripts import personalizar, teclado, visual as ui, modelos, qualidade, periodos
 from scripts.compartilhar import preparar_copia, salvar_copia
 from scripts.indicadores import analisar, formatar
 from scripts.relatorio_html import salvar_html
@@ -61,6 +61,8 @@ class Painel:
         self.app = app
         self.tipo = app.rotulo_tipo_relatorio.get()
         self.dados = base_painel(app)
+        self.alertas = qualidade.avaliar({}, ())
+        self.omitidas = set()
         self.resumo = dict(antes=len(app.dados), depois=len(app.dados_limpos),
                            removidas=len(app.excluidas), ocorrencias=len(app.linhas_problema))
         if COLUNA in self.dados.columns:
@@ -135,6 +137,9 @@ class Painel:
             valores = grade.item(grade.selection()[0], "values")
             texto += [f"{grade.heading(c, 'text')}  {v}" for c, v in zip(grade["columns"], valores)]
         elif self.secao == "Indicadores" and self.painel:
+            if self.alertas.linhas:
+                texto.append(self.alertas.explicar(self.app.origens_linha))
+            texto.append(periodos.descricao(self.painel))
             texto += [f"{k}  {v}" for k, v in self.painel["cartoes"]] + self.painel["avisos"]
         elif self.secao == "Antes e depois":
             texto.append(self.situacao())
@@ -178,6 +183,20 @@ class Painel:
         self.html.configure(fg_color=t["cores"][0], hover_color=t["cores"][1],
                             text_color="#101421")
         self.html.pack(side="left", padx=4)
+        opcoes = ctk.CTkFrame(self.corpo, fg_color=t["papel"], corner_radius=10)
+        opcoes.pack(fill="x", padx=4, pady=(0, 4))
+        for i, (chave, nome, valores) in enumerate((
+                ("frequencia", "Agrupar datas", list(periodos.FREQUENCIAS)), ("moeda", "Moeda", ["Todas"]))):
+            ui.texto(opcoes, nome, 12, t["suave"], True).grid(row=0, column=2*i, padx=(10,4), pady=7)
+            menu = ui.menu(opcoes, width=ui.tamanho_px(126), values=valores, command=lambda v, k=chave: self.atualizar(k))
+            menu.nome_acessivel = nome
+            menu.grid(row=0, column=2*i+1, sticky="ew", padx=(0,8), pady=6)
+            self.menus[chave] = menu
+        opcoes.columnconfigure(4, weight=1)
+        self.faixa_periodo = ui.texto(opcoes, "", 12, t["texto"], True, width=1, wraplength=ui.tamanho_px(270))
+        self.faixa_periodo.grid(row=1 if self.estreito or ui.TAMANHO > 100 else 0,
+                                 column=0 if self.estreito or ui.TAMANHO > 100 else 4,
+                                 columnspan=5 if self.estreito or ui.TAMANHO > 100 else 1, sticky="ew", padx=8, pady=3)
         self.faixa = ctk.CTkFrame(self.corpo, fg_color="transparent")
         self.faixa.pack(fill="x", padx=6, pady=(5, 0))
         ui.caixa(self.faixa, text="Gráficos", variable=self.graficos,
@@ -196,11 +215,27 @@ class Painel:
 
     def atualizar(self, alterado=None, iniciais=None):
         filtros = {k: m.get() for k, m in self.menus.items()} if alterado else (iniciais or {})
+        if alterado == "frequencia":
+            filtros.update(periodo="Todos", ate="Mesmo mês")
+        if filtros.get("ate") == "Mesmo período":
+            filtros["ate"] = "Mesmo mês"
         if alterado == "dimensao":
             filtros.pop("categoria", None)
         self.painel = None
         try:
-            p = analisar(self.dados, self.tipo, tipos=self.app.tipos_colunas, **filtros)
+            # Só os cálculos passam pela thread de trabalho. O recorte usa o índice
+            # da tabela original, inclusive depois de ordenar e exportar o Excel.
+            tipos = self.app.tipos_colunas.copy()
+            motivos = self.app.motivos
+            dados, modelo = self.dados, self.tipo
+            if self.omitidas:
+                dados = dados.drop(index=list(self.omitidas), errors="ignore")
+            def calcular():
+                selecao = []
+                p = analisar(dados, modelo, tipos=tipos, ao_filtrar=selecao.append, **filtros)
+                return p, qualidade.avaliar(motivos, selecao[0], dados.columns)
+            p, self.alertas = ui.processar(self.app, "Calculando o relatório", calcular,
+                detalhe="Aplicando os filtros e conferindo as linhas usadas nos indicadores.")
         except (ValueError, TypeError, KeyError, ArithmeticError, AttributeError):
             for item in self.resultado.winfo_children():
                 item.destroy()
@@ -209,6 +244,12 @@ class Painel:
             frase(self.resultado, "Não foi possível calcular este painel. Confira datas e valores ou "
                   "selecione outro modelo de relatório.", ui.LARANJA)
             return
+        if alterado == "moeda" and filtros.get("periodo", "Todos") not in ("Todos", p["periodo"]):
+            messagebox.showinfo("Período indisponível", "Essa moeda não tem registros no período escolhido. "
+                                "O painel mostra todos os períodos disponíveis. Confira o filtro.", parent=self.janela)
+        if self.omitidas:
+            p["avisos"].insert(0, f"{len(self.omitidas)} linha(s) retirada(s) manualmente da base deste painel. "
+                               "A planilha permanece intacta.")
         self.completo = p
         self.painel = personalizar.aplicar(p, self.estilo)
         for chave, lista, opcao in [("periodo", "periodos", ["Todos"]),
@@ -216,16 +257,23 @@ class Painel:
             menu = self.menus[chave]
             menu.configure(values=opcao + p[lista] or ["—"], state="normal" if p[lista] else "disabled")
             menu.set(p[chave] or "—")
+        self.menus["frequencia"].configure(state="normal" if any(m!="Sem data" for m in p["periodos"]) else "disabled")
+        self.menus["frequencia"].set(p["frequencia"])
+        moedas = p.get("moedas", [])
+        self.menus["moeda"].configure(values=["Todas", *moedas], state="normal" if moedas else "disabled")
+        self.menus["moeda"].set(p["moeda"])
+        self.faixa_periodo.configure(text=periodos.descricao(p))
         if "ate" in self.menus:
             meses = [m for m in p["periodos"] if m != "Sem data" and m >= p["periodo"]]
             menu = self.menus["ate"]
-            menu.configure(values=["Mesmo mês", *meses], state="normal" if meses and p["periodo"] != "Todos" else "disabled")
-            menu.set(p.get("ate", "Mesmo mês"))
+            mesmo = "Mesmo mês" if p["frequencia"]=="Mensal" else "Mesmo período"
+            menu.configure(values=[mesmo, *meses], state="normal" if meses and p["periodo"] != "Todos" else "disabled")
+            menu.set(mesmo if p.get("ate","Mesmo mês")=="Mesmo mês" else p["ate"])
         origem = "Excel exportado" if self.app.dados_exportar is not None else "Dados limpos"
         self.contagem.configure(text=f"{origem}    /    {p['linhas']} de {len(self.dados)} linhas")
         self.html.configure(state="normal")
         self.desenhar()
-        if getattr(self.app, "historico", None):
+        if not self.omitidas and getattr(self.app, "historico", None):
             self.app.historico.registrar(p)
 
     def desenhar(self):
@@ -235,10 +283,26 @@ class Painel:
         for item in self.resultado.winfo_children():
             item.destroy()
         t = self.tema
+        self.faixa_aviso = None
+        if self.omitidas:
+            ui.botao(self.resultado, text=f"Reincluir {len(self.omitidas)} linha(s) no painel",
+                     command=self.reincluir).pack(anchor="w", padx=4, pady=5)
+        if p.get("moeda")=="Todas" and len(p.get("moedas", ()))>1:
+            aviso = ui.painel(self.resultado)
+            aviso.pack(fill="x", padx=4, pady=4)
+            frase(aviso, "Escolha uma moeda acima. Valores de moedas diferentes ficam separados.", ui.LARANJA, True)
+        if self.alertas.linhas:
+            # Aviso de trabalho, visível só na janela. O arquivo mantém o painel limpo.
+            from scripts import diario
+            self.faixa_aviso = diario.faixa_revisao(self.resultado, self.alertas,
+                lambda: diario.pendencias(self.app, indices=self.alertas.linhas, pai=self.janela,
+                                          retirar=self.retirar))
+            self.faixa_aviso.pack(fill="x", padx=4, pady=5)
         cards = ctk.CTkFrame(self.resultado, fg_color="transparent")
         cards.pack(fill="x", pady=(3, 2))
         n = 2 if self.estreito else 4
         for i, (nome, valor) in enumerate(p["cartoes"]):
+            valor = periodos.compacto(valor, p.get("abreviar",True))
             cards.columnconfigure(i % n, weight=1, uniform="cartoes")
             cor = t["cores"][i % 4]
             bloco = self.tipo == "Pessoas" and not self.alto and p["paleta"] == "Original"
@@ -252,6 +316,9 @@ class Painel:
             ui.texto(caixa, nome, 12, "#FFFFFF" if bloco else t["suave"], True).pack(anchor="w", padx=13, pady=(9, 0))
             ui.texto(caixa, valor, 22 if len(valor) < 14 else 16, "#FFFFFF" if bloco else cor, True,
                      wraplength=ui.tamanho_px(185)).pack(anchor="w", padx=13, pady=(0, 9))
+        if periodos.legenda(p):
+            ui.texto(self.resultado,periodos.legenda(p) + "   ·   F2 mostra os valores completos", 12,
+                     t["suave"], wraplength=ui.tamanho_px(520)).pack(anchor="w",padx=8,pady=2)
         series = p["series"]
         if self.graficos.get() and not p.get("sgs"):
             grupos = ctk.CTkFrame(self.resultado, fg_color="transparent")
@@ -348,11 +415,28 @@ class Painel:
                 anterior = (x, y)
         tela.bind("<Configure>", desenhar)
 
+    def retirar(self, indice):
+        if self.completo["linhas"] <= 1:
+            return messagebox.showinfo("Última linha", "Amplie os filtros antes de retirar a última linha da seleção.",
+                                       parent=self.janela)
+        self.omitidas.add(indice)
+        self.atualizar("linhas")
+
+    def reincluir(self):
+        self.omitidas.clear()
+        self.atualizar("linhas")
+
+    def aviso_ao_salvar(self):
+        if not self.alertas.linhas:
+            return ""
+        return (self.alertas.titulo + ". Os indicadores podem ficar incompletos.\n" +
+                self.alertas.resumo + "\nUse Conferir linhas para revisar antes de salvar.\n\n")
+
     def salvar_pdf(self):
         if not self.painel:
             return
         if messagebox.askokcancel("Revisar antes de salvar",
-                "O PDF lista os valores dos grupos em barras e tabelas. Confira nomes e filtros. "
+                self.aviso_ao_salvar() + "O PDF lista os valores dos grupos em gráficos e tabelas. Confira nomes e filtros. "
                 "A cópia não tem senha.", parent=self.janela, default="cancel"):
             from scripts import relatorio_pdf
             try:
@@ -363,7 +447,7 @@ class Painel:
     def salvar_relatorio(self):
         if not messagebox.askokcancel(
             "Revisar antes de salvar",
-            "O HTML inclui indicadores, grupos e filtros. "
+            self.aviso_ao_salvar() + "O HTML inclui indicadores, grupos e filtros. "
             "Alguns grupos podem identificar pessoas, como vendedores. Confira os nomes antes de compartilhar.\n\n"
             "O arquivo inclui somente os indicadores e gráficos escolhidos.",
             parent=self.janela, default="cancel",
@@ -379,7 +463,10 @@ class Painel:
         if not arquivo:
             return
         try:
-            funcao(Path(arquivo))
+            detalhe = self.aviso_ao_salvar().strip() if extensao in ("html", "pdf") else ""
+            ui.processar(self.app, f"Gerando o arquivo {extensao.upper()}",
+                         lambda: funcao(Path(arquivo)),
+                         detalhe=detalhe or "Preparando uma nova cópia no local escolhido.")
         except FileExistsError:
             messagebox.showwarning("Escolha um nome novo", "Já existe um arquivo com esse nome. "
                                    "O arquivo anterior foi preservado.", parent=self.janela)

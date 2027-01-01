@@ -149,7 +149,11 @@ def nova_janela(pai, titulo, largura, altura):
     y = max(0, pai.winfo_rooty() + int((pai.winfo_height() - altura * escala) / 2))
     janela.geometry(f"{largura}x{altura}+{x}+{y}")
     janela.minsize(largura, min(altura, 380))
-    janela.after(300, lambda: janela.iconbitmap(str(RECURSOS / "aplicativo.ico")))
+    def aplicar_icone():
+        if janela.winfo_exists():
+            janela.iconbitmap(str(RECURSOS / "aplicativo.ico"))
+    # A janela pode ser fechada antes do temporizador. O agendamento pertence à raiz.
+    pai.after(300, aplicar_icone)
     janela.bind("<Escape>", lambda evento: janela.destroy())
     janela.grab_set()
     from scripts import teclado
@@ -216,7 +220,7 @@ def processar(app, titulo, tarefa, *, detalhe="Aguarde a conferência dos dados.
     from time import monotonic
     if not isinstance(app, tk.Misc):
         # Os geradores de amostras também usam o mesmo motor, sem criar tela.
-        return tarefa(lambda i,n: None) if com_progresso else tarefa()
+        return tarefa(lambda *args: None) if com_progresso else tarefa()
     if getattr(app,"ocupado",False):
         raise ValueError("Já há uma operação em andamento. Aguarde a conclusão.")
     anterior = app.grab_current()
@@ -232,7 +236,9 @@ def processar(app, titulo, tarefa, *, detalhe="Aguarde a conferência dos dados.
     # O cartão só é mostrado em operações perceptíveis para evitar flashes em arquivos leves.
     tela = tk.Frame(area, bg=FUNDO, cursor="watch", takefocus=True)
     tela.bindtags((str(tela),))
-    tela.bind("<Key>", lambda e:"break")
+    def ignorar_tecla(evento):
+        return "break"
+    tela.bind("<Key>", ignorar_tecla)
     painel = tk.Frame(tela, bg=PAINEL, padx=24, pady=18, highlightbackground=BORDA, highlightthickness=1)
     painel.place(relx=.5, rely=.5, anchor="center", relwidth=.82)
     def etiqueta(msg,cor,tam,negrito=False):
@@ -241,16 +247,25 @@ def processar(app, titulo, tarefa, *, detalhe="Aguarde a conferência dos dados.
         w.pack(fill="x",pady=3)
         return w
     estado = etiqueta("EM ANDAMENTO",CIANO,12,True)
-    etiqueta(titulo,TEXTO,21,True)
+    etapa = etiqueta(titulo,TEXTO,21,True)
     descricao = etiqueta(detalhe,SUAVE,14)
-    descricao.bind("<Configure>",lambda e:descricao.configure(wraplength=max(145,e.width-8)))
     desenho = tk.Canvas(painel,height=118,bg=PAINEL,bd=0,highlightthickness=0)
     desenho.pack(fill="x",pady=12)
     aviso=etiqueta("A seleção será liberada ao terminar.",SUAVE,13)
-    aviso.bind("<Configure>",lambda e:aviso.configure(wraplength=max(150,e.width-8)))
+    def ajustar_textos(evento):
+        # Uma única atualização por mudança de largura evita ciclos de redimensionamento.
+        limite = max(145, evento.width - 8)
+        if int(etapa.cget("wraplength")) != limite:
+            for campo in (etapa, descricao, aviso):
+                campo.configure(wraplength=limite)
+    etapa.bind("<Configure>", ajustar_textos)
     atual = [0,0]
-    def notificar(i, n):
-        fila.put(("progresso",(i,n)))
+    def notificar(i, n=None):
+        # Texto para uma etapa real ou dois números para o lote de arquivos.
+        if n is None:
+            fila.put(("etapa", str(i)))
+        else:
+            fila.put(("progresso",(i,n)))
     def executar():
         try:
             resultado = tarefa(notificar) if com_progresso else tarefa()
@@ -283,6 +298,10 @@ def processar(app, titulo, tarefa, *, detalhe="Aguarde a conferência dos dados.
         try:
             while True:
                 acao, valor = fila.get_nowait()
+                if acao == "etapa":
+                    etapa.configure(text=valor)
+                    app.mensagem.set(valor+"… Aguarde a conclusão.")
+                    continue
                 if acao == "progresso":
                     atual[:] = valor
                     continue

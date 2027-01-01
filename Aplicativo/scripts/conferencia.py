@@ -21,7 +21,7 @@ def _mesmo_valor(esperado, lido, tipo):
     if isinstance(lido, datetime):
         if isinstance(esperado, date):
             return esperado == lido or (type(esperado) is date and esperado == lido.date())
-        return tipo in {"Data", "Data BR", "Data EUA", "Data Excel"} and lido.strftime("%d/%m/%Y") == esperado
+        return tipo in {"Data", "Data BR", "Data Europa", "Data EUA", "Data Excel"} and lido.strftime("%d/%m/%Y") == esperado
     if isinstance(esperado, str):
         esperado = esperado.replace("\r\n", "\n").replace("\r", "\n")
     return esperado == lido

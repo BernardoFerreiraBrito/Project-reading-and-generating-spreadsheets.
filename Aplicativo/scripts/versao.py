@@ -5,7 +5,12 @@ import re
 from zipfile import BadZipFile, ZipFile
 
 # Este arquivo aciona a validação do pacote no GitHub, inclusive dos exemplos sem janela.
-VERSAO = "0.6.6"
+if __package__:
+    from . import modelo_geral
+else:
+    import modelo_geral
+
+VERSAO = "0.7.0"
 PRODUTO = "Task automation project"
 SISTEMA = "Windows x64"
 MANIFESTO = "Aplicativo/versao.json"
@@ -25,7 +30,8 @@ def pasta_inicial(pasta):
 def identificar(produto):
     """Usado apenas na montagem da versão portátil."""
     arquivo = Path(produto) / MANIFESTO
-    dados = dict(produto=PRODUTO, versao=VERSAO, sistema=SISTEMA)
+    dados = dict(produto=PRODUTO, versao=VERSAO, sistema=SISTEMA,
+                 modelo_geral=modelo_geral.conferir_pacote(arquivo.parent))
     arquivo.write_text(json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -74,6 +80,11 @@ def abrir(pai):
     rodape.pack(fill="x", side="bottom", padx=22, pady=14)
     informacao = ctk.CTkScrollableFrame(janela, fg_color=ui.PAINEL, corner_radius=12)
     informacao.pack(fill="both", expand=True, padx=20)
+    ui.texto(informacao, modelo_geral.titulo(), 14, ui.CIANO, True).pack(anchor="w",padx=14,pady=(12,5))
+    ui.texto(informacao, "O modelo geral vem com a edição do aplicativo. Os formatos ensinados ficam "
+             "nesta conta do Windows e continuam disponíveis após atualizar no mesmo computador. "
+             "A análise funciona offline.",13,justify="left",wraplength=ui.tamanho_px(488)).pack(
+             anchor="w",padx=14,pady=(0,6))
     from scripts.atualizar import controles
     controles(pai, janela, informacao)
     ui.texto(informacao, "Projeto de BernardoFerreiraBrito   ·   Licença MIT", 13, ui.CIANO, True).pack(

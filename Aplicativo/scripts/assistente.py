@@ -17,7 +17,7 @@ def examinar(dados, tipos, regras):
     try:
         memoria = aprendizado.carregar()
     except (ValueError, OSError):
-        observacoes.append("Não foi possível abrir os formatos ensinados. Usei os exemplos fictícios.")
+        observacoes.append("Não foi possível abrir os formatos ensinados. Usei o modelo incluído nesta edição.")
         memoria = []
     from scripts.diagnostico import inspecionar, recomendar as simular
     leitura,estrutura = inspecionar(dados,list(dados),tipos if set(dados)<=set(tipos)
@@ -290,7 +290,8 @@ def abrir(app):
     item("Leitura dos indicadores", True)
     item(interpretar(app))
     item("Sugestões para revisar",True)
-    item("O modelo usa exemplos fictícios e formatos ensinados. Confira os tipos sugeridos antes de aplicar.")
+    item(aprendizado.modelo_geral.titulo())
+    item("O modelo geral e os formatos ensinados nesta conta orientam as sugestões. Confira os tipos antes de aplicar.")
     escolhas = {}
     for chave, (descricao, _) in sugestoes.items():
         opcao = tk.BooleanVar(janela,False)

@@ -5,7 +5,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 RAIZ = Path(__file__).resolve().parents[1]
 MODULOS = """
-aprendizado diagnostico verificar_aprendizado correcoes qualidade periodos moedas integracao consultas verificar_fase5 atualizar monitor personalizar relatorio_pdf inclusao diario preparar_entrega protecao janela_seguranca verificar_seguranca sql_local postgres_local assistente verificar_fase3 setores exemplos_setores banco_local trabalhos janela_historico verificar_historico area_excel blocos_excel verificar_blocos versao verificar_distribuicao acessibilidade delimitados verificar_delimitados verificar_conferencia conferencia cadastros_rh cenarios compartilhar compras desenhar_icones financeiro gerar_dados_teste
+modelo_geral treinar_modelo verificar_hibrido aprendizado diagnostico verificar_aprendizado correcoes qualidade periodos moedas integracao consultas verificar_fase5 atualizar monitor personalizar relatorio_pdf inclusao diario preparar_entrega protecao janela_seguranca verificar_seguranca sql_local postgres_local assistente verificar_fase3 setores exemplos_setores banco_local trabalhos janela_historico verificar_historico area_excel blocos_excel verificar_blocos versao verificar_distribuicao acessibilidade delimitados verificar_delimitados verificar_conferencia conferencia cadastros_rh cenarios compartilhar compras desenhar_icones financeiro gerar_dados_teste
 gerar_exemplos_paineis gerar_portatil grafico_sgs idioma_pt indicadores instalar_dependencias
 leitura leitor_json leitor_sqlite gerar_exemplos_importacao lotes modelos motor painel_local perfis preparar_publicacao relatorio_html revisao rotinas
 series_sgs soltar_arquivos teclado visual verificar_acessibilidade verificar_cenarios
@@ -18,7 +18,7 @@ def arquivos_publicos():
     itens = ["README.md", "app.py", "requirements.txt", "docs/EVOLUCAO.md", "docs/visao.svg", "LEIA_PRIMEIRO.txt"]
     itens += [f"scripts/{modulo}.py" for modulo in MODULOS]
     itens += [f"recursos/{icone}.png" for icone in "alertas arquivos colunas importar linhas marca".split()]
-    itens += ["recursos/aplicativo.ico"]
+    itens += ["recursos/aplicativo.ico", "recursos/modelo-geral.json"]
     caminhos = [RAIZ / item for item in itens]
     if any(not p.is_file() or p.is_symlink() or not p.resolve().is_relative_to(RAIZ) for p in caminhos):
         raise ValueError("Confira a lista de arquivos e recursos do aplicativo.")

@@ -97,3 +97,21 @@ As séries 433, 4390, 7836 e 7870 do [Banco Central](https://dadosabertos.bcb.go
 | 3 · Proposta | Guardar regras de correção recorrentes em perfis e registrar as mudanças aprovadas | Reabrir a rotina em uma cópia com colunas reordenadas. Se a estrutura mudar, solicitar nova revisão. Guardar contagens e regras sem expor documentos pessoais no histórico ou nos relatórios. |
 
 Para testar a versão atual no VS Code, execute os arquivos **verificar_fase5.py**, **verificar_interface.py** e **verificar_fidelidade.py** na pasta scripts. Os testes usam dados fictícios.
+
+## Como evoluir o modelo geral
+
+A edição 1.0.0 usa sete vizinhos. Os dez componentes do perfil registram a proporção de datas, números, decimais, CPFs com máscara, e-mails, percentuais, respostas binárias, horários, códigos e valores monetários. A sugestão passa por verificações adicionais de formato. As escolhas locais podem orientar sugestões futuras e permanecem separadas do treino comum.
+
+| Base de estudo | Colunas permitidas | Perfis |
+|---|---|---|
+| [Cafeteria](https://github.com/shaadyalii/Dirty-Cafe-Sales-Dataset) | Data, preço, total e meio de pagamento | 200 |
+| [Pedidos brasileiros](https://github.com/ZiniDiegoR/Automacao-Limpeza-Dados-Python) | Data, preço unitário e categoria | 12 |
+| [Produtos de supermercado](https://github.com/mlip-cmu/data-quality/tree/main/inventory-data) | Peso, dimensões e categoria | 5 |
+
+Os perfis públicos representam blocos de 30 a 200 linhas. As frequências são arredondadas e agrupadas com seus pesos. Nenhuma linha bruta segue no pacote. Os dados dos usuários não participam. A contagem de perfis não é uma medida de acurácia.
+
+1. No VS Code, execute scripts/treinar_modelo.py sem argumentos. Ele reproduz a parte sintética, usa os perfis públicos agregados e confere o recurso da edição.
+2. Para refazer a extração com as fontes revisadas, use os argumentos --fontes dirty_cafe_sales.csv br.csv products.csv --destino candidato.json com os caminhos locais corretos. O script compara cada SHA-256 com FONTES e exige um destino novo. Não aceita arquivos arbitrários.
+3. Ao incluir uma nova fonte, revise primeiro a permissão de uso, as colunas e os rótulos. Atualize FONTES, a versão do modelo e os testes. Compare os resultados em exemplos independentes antes de promover o candidato. Mantenha a ordem e o significado dos componentes ou versione também a memória local.
+4. Depois de revisar o JSON, atualize recursos/modelo-geral.json e RESUMO em scripts/modelo_geral.py. Execute scripts/verificar_hibrido.py e os testes de leitura. Atualize scripts/versao.py para distribuir a nova edição.
+5. Os testes de compilação usam pastas temporárias. O teste de duas instalações usa a mesma conta do Windows com dois caminhos isolados. Para verificar o comportamento entre contas reais, use perfis distintos do Windows.

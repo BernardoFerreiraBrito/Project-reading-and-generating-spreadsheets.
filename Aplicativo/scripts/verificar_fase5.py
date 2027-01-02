@@ -509,7 +509,11 @@ class Teste(unittest.TestCase):
         nova = "90.0.0"
         buf = BytesIO()
         with ZipFile(buf,"w") as zipado:
-            zipado.writestr(versao.MANIFESTO,json.dumps(dict(produto=versao.PRODUTO,versao=nova,sistema=versao.SISTEMA)))
+            recurso=versao.modelo_geral
+            modelo=dict(versao=recurso.VERSAO, arquivo=recurso.ARQUIVO, sha256=recurso.RESUMO)
+            zipado.writestr("Aplicativo/"+recurso.ARQUIVO,recurso.CAMINHO.read_bytes())
+            zipado.writestr(versao.MANIFESTO,json.dumps(dict(produto=versao.PRODUTO,versao=nova,
+                                                           sistema=versao.SISTEMA,modelo_geral=modelo)))
             zipado.writestr(versao.PRODUTO+".exe",b"teste ficticio")
             if extra:
                 zipado.writestr(extra,"x")

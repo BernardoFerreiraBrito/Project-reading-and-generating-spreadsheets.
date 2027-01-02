@@ -9,7 +9,7 @@ import random
 import re
 
 import pandas as pd
-from scripts import moedas, protecao
+from scripts import moedas, protecao, modelo_geral
 from scripts.cenarios import significado
 from scripts.inclusao import identificar
 
@@ -38,6 +38,9 @@ PADROES = tuple(map(re.compile, (
     r"(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?",
     r"(?:0\d+|\d{9,})",
 )))
+# Em números com agrupamento, exija milhares completos e parte decimal.
+# Um separador isolado pode ter mais de uma interpretação.
+AGRUPADO = re.compile(r"[+-]?\d{1,3}(?:(?:\.\d{3})+,\d+|(?:,\d{3})+\.\d+|(?:[ \u00a0\u202f]\d{3})+[.,]\d+)")
 LIMITE = 512
 TIPOS = ("Texto", "Número", "Valor", "Data", "CPF")
 MEMORIA = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "Task automation project" / "formatos-v1.bin"
@@ -70,13 +73,16 @@ def perfil(valores):
             continue
         for j, padrao in enumerate(PADROES):
             contagem[j] += bool(padrao.fullmatch(t))
+        if AGRUPADO.fullmatch(t):
+            contagem[1] += 1
+            contagem[2] += 1
         contagem[-1] += bool(moedas.separar(t)[0] and re.search(r"\d",t))
     return tuple(round(v/max(1,n), 2) for v in contagem)
 
 
 @lru_cache(maxsize=1)
 def treinar():
-    """Cria a mesma base sintética em cada instalação. O k-NN guarda os vetores rotulados."""
+    """Reserva para executar offline se o recurso da edição não estiver disponível."""
     rng = random.Random(173)
     treino = []
     for alvo, padroes in EXEMPLOS.items():
@@ -94,24 +100,30 @@ def prever(v, memoria=()):
         return "Identificador", "zeros à esquerda ou números longos"
     if max(v) < .5:
         return "Texto", "texto ou formatos mistos"
+    # O perfil ensinado com esse formato exato precede os apenas semelhantes.
     proximos = [(math.dist(v,x), tipo) for x,tipo in memoria if len(x)==len(v)]
-    personalizados = [t for d,t in proximos if d <= .09]
+    exatos = [t for d,t in proximos if d == 0]
+    personalizados = exatos or [t for d,t in proximos if d <= .09]
     if len(set(personalizados)) > 1:
         return "Texto", "exemplos ensinados divergentes"
     if personalizados:
         tipo = personalizados[0]
-        motivo = "formato que você ensinou"
+        motivo = "Preferência local · você ensinou"
     else:
-        vizinhos = sorted((math.dist(v,x), t) for x,t in treinar())[:7]
+        geral = modelo_geral.obter()
+        treino = geral.exemplos if geral else treinar()
+        vizinhos = sorted((math.dist(v,x), t) for x,t in treino)[:7]
         tipo, votos = Counter(t for d,t in vizinhos).most_common(1)[0]
         if votos < 5 or vizinhos[0][0] > .54:
             return "Texto", "formato incerto"
-        motivo = f"{votos} de 7 exemplos próximos"
+        origem = "Modelo geral" if geral else "Modelo de reserva"
+        motivo = f"{origem} · {votos} de 7 vizinhos"
     if tipo == "Texto":
         return tipo, motivo
     suporte = {"Data":data, "Número":numero, "CPF":cpf, "Valor":dinheiro,
                "Percentual":perc, "E-mail":email, "Horário":hora, "Sim/não":logico}
-    if personalizados and tipo == "Valor":
+    if tipo == "Valor" and (personalizados or (dinheiro>=.30 and numero+dinheiro>=.90)):
+        # Alguns preços trazem a moeda apenas em parte das células.
         suporte["Valor"] = numero+dinheiro
     if tipo == "Número" and decimal < .35 and not personalizados:
         return "Texto", "inteiros também podem ser códigos"
@@ -348,7 +360,7 @@ def verificar(dados, limpos, colunas, tipos, alertar, origens, memoria=()):
                     numeros = pd.to_numeric(texto.map(motor.converter_valor),errors="coerce")
                 else:
                     simples = texto.str.fullmatch(PADROES[1],na=False)
-                    numeros = pd.to_numeric(texto.where(simples).str.replace(",",".",regex=False),errors="coerce")
+                    numeros = pd.to_numeric(texto.where(simples).str.replace(",",".",regex=False),errors="coerce").astype("float64")
                     for i in texto.index[~simples & ~vazio]:
                         v = motor.converter_valor(texto[i])
                         if v is not None:

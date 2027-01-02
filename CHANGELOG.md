@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.7.0 · Modelo geral e preferências locais
+
+- O modelo geral 1.0.0 acompanha o aplicativo. F6 e o diagnóstico mostram a versão ativa.
+- São 640 perfis sintéticos e 217 de fontes públicas. Melhorias para números com agrupamento de milhar e colunas com símbolos de moeda parciais.
+- A edição preserva os tipos ensinados na 0.6.6. O diagnóstico indica a origem das sugestões.
+- A compilação testa duas instalações simuladas, a leitura offline e a recusa de pacotes incompletos.
+
 ## 0.6.6 · Diagnóstico de colunas e aprendizado local
 
 - Leitura em blocos, reaproveitamento da numeração física e validação de campos de todas as linhas.

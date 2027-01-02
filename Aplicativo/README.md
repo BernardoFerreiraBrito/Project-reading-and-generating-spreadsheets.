@@ -18,7 +18,13 @@ Aplicativo local para conferir Excel, CSV, TSV, TXT, JSON e bancos locais, corri
 
 ### Como o modelo aprende
 
-O algoritmo dos sete vizinhos mais próximos compara perfis com 320 exemplos sintéticos rotulados em dez classes. O modelo olha até 512 posições distribuídas pela coluna para reconhecer formatos. Os exemplos que você ensina têm prioridade em formatos muito semelhantes. A sugestão de tipo exige confirmação. As classes de e-mail, percentual, horário, sim/não e identificador mantêm o texto original. Formatos raros ou mistos podem escapar da amostra.
+**A parte comum** vem no ZIP para Windows. O modelo geral 1.0.0 compara os sete vizinhos mais próximos entre 857 perfis de dez classes. São 640 perfis sintéticos e 217 extraídos de três bases públicas de estudo. O arquivo contém frequências de formatos e rótulos. As planilhas de origem ficam de fora. O modelo reconhece, por exemplo, medições escritas como 1.234,56 e 1,234.56 e pode sugerir Valor quando só parte dos preços mostra o símbolo da moeda.
+
+**A parte pessoal** só aprende quando você confirma **Ensinar este tipo**. Abra o diagnóstico novamente para conferir a nova sugestão. O motivo distingue uma preferência sua de uma sugestão geral. Pessoas que usam a mesma conta no mesmo computador compartilham essa memória. A edição 0.7.0 lê as preferências salvas pela 0.6.6. As escolhas locais não são enviadas ao projeto nem usadas no treino comum.
+
+**Como todos recebem as melhorias**. A manutenção revisa exemplos públicos e fictícios, testa uma nova base e a inclui em uma edição do aplicativo. Confira a versão em **F6**. A busca por versões é opcional e usa a internet. Abra a pasta da nova edição depois de atualizar. Se o recurso geral estiver danificado, o aplicativo indica o uso dos exemplos sintéticos de reserva. Reinstale o pacote completo para restaurar a base compartilhada.
+
+**Limites do diagnóstico**. O modelo olha até 512 posições distribuídas pela coluna para reconhecer formatos. Os exemplos que você ensina têm prioridade em formatos muito semelhantes. A sugestão de tipo exige confirmação. As classes de e-mail, percentual, horário, sim/não e identificador mantêm o texto original. Formatos raros ou mistos podem escapar da amostra.
 
 Com **Detectar formatos e valores atípicos** ligado, o programa confere os campos da tabela após a limpeza. Procura incompatibilidades com o padrão detectado e valores extremos em grupos de pelo menos 12 números. Usa quartis ou, em faixas constantes, a distância até a mediana. Separa moedas identificadas, séries e arquivos quando essas informações estão disponíveis. Uma ocorrência atípica pode ser legítima. Confira a origem antes de editar. A escolha de um tipo numérico pode deixar uma entrada inválida em branco na cópia e registrá-la como problema.
 
@@ -34,7 +40,7 @@ Com **Detectar formatos e valores atípicos** ligado, o programa confere os camp
 
 CSV, TSV e TXT são lidos em blocos de 16.384 registros. A prévia limita a exibição a 100 linhas. O processamento mantém a tabela final, a cópia e os avisos em memória. O tamanho viável depende de colunas, textos, quantidade de erros e memória livre. O histórico protegido tem limite próprio de 128 MB. Confira a mensagem de salvamento e o limite de linhas do Excel antes de exportar.
 
-Para testar no VS Code, execute **scripts/verificar_aprendizado.py** com o Python do projeto. O teste de 18 mil linhas coloca erros depois do primeiro bloco. O teste de memória usa uma pasta temporária.
+Para testar no VS Code, execute **scripts/verificar_aprendizado.py** e **scripts/verificar_hibrido.py** com o Python do projeto. O teste de 18 mil linhas coloca erros depois do primeiro bloco. O teste de memória usa uma pasta temporária.
 
 ## Quando aparecer um aviso
 
@@ -89,7 +95,7 @@ Com **Avisar sobre lacunas e inconsistências**, confira subtotais e pedidos em 
 
 O assistente reconhece frases curtas, usa exemplos fictícios e consulta os indicadores disponíveis. A comparação usa os valores exibidos no painel. Confira o período da resposta. A conversa é temporária e não aciona alterações nos dados. A interpretação tem limites de vocabulário e de filtros.
 
-## Versão 0.6.6 para Windows x64
+## Versão 0.7.0 para Windows x64
 
 Use **F1** para alto contraste, letras maiores e a opção de lembrar ajustes neste computador. **F2** descreve a etapa, **F3** lê a linha da prévia e **F10** abre o menu de ações. O funcionamento com leitores de tela externos precisa de validação adicional.
 
@@ -183,7 +189,7 @@ O modo escolhido vale para as próximas execuções na mesma conta do Windows. A
 
 ### Proteção do histórico e recuperação
 
-O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.6.6 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
+O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.7.0 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
 
 **Ao atualizar da versão 0.3.0 ou anterior**, feche as edições antigas e abra a versão nova. Se o banco já estava protegido, o F8 exibe o estado. Se aparecer **Proteger histórico**, o programa pausa novas gravações até você confirmar. A migração verifica o banco, cria uma cópia criptografada Antes_da_migracao com extensão .tapbak, abre e compara a cópia com o original e substitui o banco. O modo anterior é preservado. As versões antigas não abrem o histórico convertido.
 

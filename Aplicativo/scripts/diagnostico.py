@@ -59,7 +59,11 @@ def abrir(app):
     j = ui.nova_janela(app,"Analisar colunas",875,605)
     j.grid_columnconfigure(0,weight=1)
     j.grid_rowconfigure(2,weight=1)
-    ui.texto(j,"Diagnóstico local",21,ui.CIANO,True).grid(row=0,column=0,sticky="w",padx=20,pady=(12,3))
+    cabecalho=ctk.CTkFrame(j,fg_color="transparent")
+    cabecalho.grid(row=0,column=0,sticky="ew",padx=20,pady=(12,3))
+    ui.texto(cabecalho,"Diagnóstico local",21,ui.CIANO,True).pack(side="left")
+    ui.texto(cabecalho,ml.modelo_geral.titulo(),13,ui.SUAVE,True,
+             wraplength=ui.tamanho_px(420)).pack(side="right")
     ui.texto(j,f"{len(dados)} linhas  ·  {len(nomes)} colunas  ·  Até {ml.LIMITE} exemplos por formato. "
              "A estrutura é conferida em todas as linhas.",
              13,ui.SUAVE,wraplength=ui.tamanho_px(770),justify="left").grid(row=1,column=0,sticky="w",padx=20)
@@ -145,20 +149,23 @@ def abrir(app):
         alvo=mudancas.get(c,t)
         if not messagebox.askyesno("Ensinar este formato?",
                 f"Usar {alvo} como sugestão para colunas parecidas em outras planilhas? "
-                "O Windows protegerá as proporções de formatos e o tipo. Não são guardados nomes nem células. "
+                "Apenas nesta conta do Windows. O modelo geral fica intacto. "
+                "São guardados o tipo e as proporções de formatos, sem nomes ou células. "
                 "Vale para futuras análises, mesmo se fechar sem aplicar.",parent=j,default="no"):
             return
         try:
             ml.ensinar([(v,alvo)])
+            local.configure(text=f"Preferências locais nesta conta · {len(ml.carregar())}")
             explicacao.configure(text="Formato ensinado. A próxima análise levará essa escolha em conta.")
         except (ValueError,OSError) as erro:
             messagebox.showwarning("Não foi possível aprender",str(erro),parent=j)
 
     def esquecer():
-        if messagebox.askyesno("Esquecer exemplos?", "Apagar os formatos ensinados nesta conta? Os exemplos fictícios continuam disponíveis.",
+        if messagebox.askyesno("Esquecer exemplos?", "Apagar os formatos ensinados nesta conta? O modelo geral continuará disponível.",
                                parent=j,default="no"):
             try:
                 ml.esquecer()
+                local.configure(text="Preferências locais nesta conta · 0")
                 explicacao.configure(text="Formatos esquecidos. Abra novamente o diagnóstico para recalcular as sugestões.")
             except (ValueError,OSError) as erro:
                 messagebox.showwarning("Formatos locais",str(erro),parent=j)
@@ -222,7 +229,8 @@ def abrir(app):
     ensinar=ui.botao(memoria_ui,text="Ensinar este tipo",command=lembrar)
     ensinar.pack(side="left",padx=4)
     ui.botao(memoria_ui,text="Esquecer formatos",command=esquecer).pack(side="left",padx=4)
-    ui.texto(memoria_ui,"Aprendizado opcional neste computador",12,ui.SUAVE).pack(side="left",padx=8)
+    local=ui.texto(memoria_ui,f"Preferências locais nesta conta · {len(memoria)}",12,ui.SUAVE)
+    local.pack(side="left",padx=8)
     ui.botao(rodape,text="Fechar",command=j.destroy).pack(side="left",padx=4)
     if regras:
         ui.botao(rodape,text=f"Limpezas sugeridas ({len(regras)})",command=revisar_regras).pack(side="left",padx=4)

@@ -54,6 +54,26 @@ def verificar(info):
     return nova, url, item["size"], resumo[7:]
 
 
+def conferir_modelo(zipado, nova):
+    """Confira o recurso declarado pela nova edição antes de criar a pasta."""
+    if versao.numero(nova) < (0,7,0):
+        return
+    try:
+        dados=json.loads(zipado.read(versao.MANIFESTO))["modelo_geral"]
+        caminho="Aplicativo/"+versao.modelo_geral.ARQUIVO
+        info=zipado.getinfo(caminho)
+        if dados["arquivo"]!=versao.modelo_geral.ARQUIVO or info.file_size>262144:
+            raise ValueError
+        bruto=zipado.read(info)
+        if hashlib.sha256(bruto).hexdigest()!=dados["sha256"]:
+            raise ValueError
+        declarado=versao.numero(dados["versao"])
+        if declarado!=versao.numero(json.loads(bruto)["versao"]):
+            raise ValueError
+    except (KeyError,TypeError,ValueError,RecursionError):
+        raise ValueError("O modelo geral está ausente ou incompleto. A instalação anterior foi preservada.") from None
+
+
 def instalar(arquivo, nova, pasta):
     """Confere todos os caminhos antes de extrair em uma pasta separada."""
     if versao.comparar(arquivo)[0] != nova:
@@ -72,6 +92,7 @@ def instalar(arquivo, nova, pasta):
                         for c in nome.split("/")) or nome.casefold() in vistos):
                 raise ValueError("A atualização contém um caminho inválido.")
             vistos.add(nome.casefold())
+        conferir_modelo(zipado,nova)
         pasta.mkdir(exist_ok=False)
         zipado.extractall(pasta)
 

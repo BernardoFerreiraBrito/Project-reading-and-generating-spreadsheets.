@@ -36,6 +36,11 @@ class Resultado:
 def sugerir_tipo(nome_coluna: str) -> str:
     """Sugere um tipo com base em palavras comuns no cabeçalho."""
     nome = significado(nome_coluna)
+    if nome in {"percentual de comissao","comissao (%)","reajuste salarial (%)","aumento de salario (%)",
+                "variacao de salario (%)","salary increase (%)","percentual de aumento de salario"}:
+        return "Texto"
+    if nome in rh.VALORES:
+        return "Valor"
     if nome in {"gtin","zip","sku","cep","id cliente","codigo do produto","branch name","contact phone"}:
         return "Texto"
     if nome in {"lead time days", "base demand", "unit weight kg", "size sqm", "shelf life days",
@@ -291,6 +296,24 @@ def converter_valor(valor: object, *, coluna=None) -> float | None:
     return numero
 
 
+def _padronizar_rotulo(valor, produto=False):
+    """Respeita siglas, marcas com caixa mista, unidades e códigos dos produtos."""
+    if not isinstance(valor,str):
+        return valor
+    def ajustar(m):
+        p = m[0]
+        if produto and (any(c.isdigit() for c in p) or (p.isupper() and len(p)<=4)
+                        or p in {"m²","m³","kg","cm","mm","mL","ml","km","kWh"}
+                        or "-" in p or "/" in p):
+            return p
+        if not (p.isupper() or p.islower() or p.istitle()):
+            return p
+        if m.start() and p.lower() in {"de","da","do","das","dos","e"}:
+            return p.lower()
+        return p.title()
+    return re.sub(r"\S+", ajustar, valor.strip())
+
+
 def valor_vazio(valor: object) -> bool:
     """Considera em branco tanto célula vazia quanto texto só com espaços."""
     return pd.isna(valor) or not str(valor).strip()
@@ -396,7 +419,7 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, e
         for coluna in selecionadas:
             if tipos.get(coluna) in tipos_para_padronizar:
                 limpos[coluna] = limpos[coluna].map(
-                    lambda valor: valor.strip().title() if isinstance(valor, str) else valor
+                    lambda valor: _padronizar_rotulo(valor, tipos[coluna]=="Produto")
                 )
             elif tipos.get(coluna) == "Estado":
                 limpos[coluna] = limpos[coluna].map(
@@ -476,6 +499,9 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, e
                 datas = datas.mask(suspeitas)
             resultado = texto.astype(object)
             validas = datas.notna()
+            # Se o relatório usa o dia, conserve também o horário e o fuso da fonte.
+            if (validas & texto.str.contains(r"[ T]\d{1,2}:\d{2}",na=False)).any():
+                adicionar_status(f"{coluna}_com_hora", original)
             resultado.loc[validas] = datas.loc[validas].dt.strftime("%d/%m/%Y")
             limpos[coluna] = resultado
             status_data = pd.Series(pd.NA, index=limpos.index, dtype="object")
@@ -509,7 +535,33 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, e
                     for i in original.index[~codigos.isin(moedas.ACEITAS) & ~original.map(valor_vazio).astype(bool)]:
                         registrar(i, coluna, "Moeda ausente ou conflitante. Confira a sigla e o símbolo.", original.at[i])
             para_converter = original
-            if tipos.get(coluna) == "Valor" and (ativas or declarada is not None):
+            salario = tipos.get(coluna)=="Valor" and rh.salarial(coluna)
+            duvidas_salariais = set()
+            if salario:
+                if not ativas and declarada is None:
+                    extras["Moeda de salários sem sigla"] = "R$ por padrão. Confirme a moeda antes de compartilhar."
+                # Um salário com três a cinco dígitos depois de um único separador
+                # pode indicar milhar ou erro de digitação. Use a moeda explícita.
+                textos = original.astype("string").str.strip()
+                possiveis = textos.str.contains(r"[.,]\d{3,}\D*$",na=False)
+                if possiveis.any():
+                    para_converter = original.astype(object).copy()
+                    for i in original.index[possiveis]:
+                        if not isinstance(original.at[i],str):
+                            continue
+                        _, sem_sigla = moedas.separar(textos.at[i])
+                        m = re.fullmatch(r"([+-]?\d{1,3})([.,])(\d{3,})",sem_sigla)
+                        if not m:
+                            continue
+                        sigla = codigos.at[i]
+                        agrupado = ((m[2]=="." and sigla in {"BRL","EUR"}) or
+                                    (m[2]=="," and sigla in {"USD","GBP","CAD","AUD","NZD","HKD","SGD","MXN","$"}))
+                        if agrupado and len(m[3])==3:
+                            para_converter.at[i] = m[1]+m[3]
+                        else:
+                            duvidas_salariais.add(i)
+                            para_converter.at[i] = None
+            if tipos.get(coluna) == "Valor" and not salario and (ativas or declarada is not None):
                 # Em valores escritos como texto, a sigla esclarece o separador de milhares.
                 # Números nativos já têm precisão definida pela origem.
                 milhares = original.astype("string").str.strip().str.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+", na=False)
@@ -526,7 +578,7 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, e
                     else None if valor_vazio(v) else converter_valor(v, coluna=coluna))
             finally:
                 converter_texto.cache_clear()
-            if usar_rh and chave(coluna) in {"salario", "salario base"}:
+            if usar_rh and salario:
                 convertidos = pd.to_numeric(convertidos, errors="coerce").where(lambda s: s.gt(0))
             status_valor = pd.Series(pd.NA, index=limpos.index, dtype="object")
             # Uma coluna vazia pode continuar com o tipo texto após map().
@@ -538,8 +590,9 @@ def limpar(dados, tipos, selecionadas, regras, origens=None, arquivos=None, *, e
                 adicionar_status(f"{coluna}_valido", status_valor)
             invalidas = preenchidos & convertidos.isna()
             for indice in limpos.index[invalidas]:
-                mensagem = ("Salário inválido ou não positivo. Confira." if usar_rh and chave(coluna) in {"salario", "salario base"}
-                            else "Valor não reconhecido")
+                mensagem = ("Salário com separador ambíguo. Confirme o valor e a moeda. Para quatro mil reais, use R$ 4.000,00."
+                            if indice in duvidas_salariais else "Salário inválido ou não positivo. Confira."
+                            if usar_rh and salario else "Valor não reconhecido")
                 registrar(indice, coluna, mensagem, original.loc[indice])
             valores_invalidos += int(invalidas.sum())
 
@@ -788,19 +841,26 @@ def _formatar_livro(livro, tipos, arquivos):
                             celula.value = dia
                             celula.number_format = "dd/mm/yyyy"
             if tipo in {"Valor", "Número", "CPF"}:
+                if tipo=="Valor":
+                    campo_moeda = next((i for n,i in indices.items() if significado(n)=="moeda"),None)
+                    unidade = indices.get(titulo+"_moeda") or campo_moeda
+                    sigla_titulo = moedas.cabecalho(titulo)[1]
+                    monetario_rh = significado(titulo) in rh.VALORES
+                    dados.column_dimensions[letra].width = max(22,dados.column_dimensions[letra].width)
                 for numero_linha in range(2, dados.max_row + 1):
                     celula = dados.cell(numero_linha, indice_coluna)
                     if tipo == "Valor" and isinstance(celula.value, (int, float)):
                         # Um indicador do SGS pode ser uma taxa, um índice ou uma quantidade.
-                        unidade = indices.get(titulo+"_moeda") or indices.get("Moeda") or indices.get("Currency")
-                        if unidade:
-                            sigla = str(dados.cell(numero_linha,unidade).value or "").upper()
-                            prefixo = sigla if sigla in moedas.ACEITAS else ""
-                            celula.number_format = ('"'+prefixo+'" ' if prefixo else '') + "#,##0.00########"
-                        elif sgs.COLUNA in tipos or significado(titulo) != chave(titulo):
-                            celula.number_format = "#,##0.00########"
-                        else:
-                            celula.number_format = '"R$" #,##0.00;[Red]-"R$" #,##0.00'
+                        sigla = moedas.codigo(dados.cell(numero_linha,unidade).value) if unidade else sigla_titulo
+                        if not unidade and not sigla and sgs.COLUNA not in tipos:
+                            if monetario_rh or significado(titulo)==chave(titulo):
+                                sigla = "BRL"
+                        prefixo = "R$" if sigla=="BRL" else sigla if sigla in moedas.ACEITAS else ""
+                        # O Excel traduz os separadores conforme a região. O valor continua numérico.
+                        mascara = ('"'+prefixo+'" ' if prefixo else '') + "#,##0.00"
+                        if round(celula.value,2)!=celula.value:
+                            mascara += "########"
+                        celula.number_format = mascara+";[Red]-"+mascara
                         celula.alignment = Alignment(horizontal="right", vertical="center")
                     elif tipo == "Número" and isinstance(celula.value, (int, float)):
                         celula.number_format = "#,##0.##;[Red]-#,##0.##"

@@ -35,7 +35,7 @@ PREVISTA = ("Entrega prevista", "Data prevista", "Previsão de entrega", "Data p
 REAL = ("Entrega realizada", "Data da entrega", "Data de entrega", "Entrega real", "Data de entrega real", "Data efetiva")
 NOTA = ("Nota final", "Média final", "Nota", "Média", "Nota da prova")
 PROPOSTA = ("Valor da proposta", "Valor da oportunidade", "Valor previsto", "Valor potencial", "Valor estimado")
-SALARIO = ("Salário", "Salário base", "Remuneração", "Salário bruto")
+from scripts.cadastros_rh import SALARIOS as SALARIO
 
 
 def reconhecer(tem):
@@ -68,11 +68,15 @@ def calcular(tipo, tabela, buscar, grupos, dimensao, meses, avisos):
     def numeros(*opcoes):
         coluna = buscar(*opcoes)
         if coluna is None:
-            avisos.append(f"Falta a coluna {opcoes[0]}. Os indicadores que dependem dela ficam indisponíveis.")
+            rotulo = "Salário" if opcoes==SALARIO else opcoes[0]
+            avisos.append(f"Falta a coluna {rotulo}. Os indicadores que dependem dela ficam indisponíveis.")
             return pd.Series(float("nan"), index=tabela.index)
         valores = _numeros(tabela[coluna])
         if valores.isna().any():
-            avisos.append(f"{int(valores.isna().sum())} registro(s) sem número válido em {opcoes[0]}. A conta usa apenas os valores conhecidos.")
+            if opcoes==SALARIO:
+                avisos.append(f"A média considera {int(valores.notna().sum())} de {len(valores)} registros. Confira os salários ausentes ou inválidos.")
+            else:
+                avisos.append(f"{int(valores.isna().sum())} registro(s) sem número válido em {opcoes[0]}. A conta usa apenas os valores conhecidos.")
         return valores
 
     def rotulos(grupo):
@@ -122,7 +126,15 @@ def calcular(tipo, tabela, buscar, grupos, dimensao, meses, avisos):
         estado = situacoes("Situação")
         ativo = estado.isin(["ativo", "ativa", "em atividade", "trabalhando"])
         conhecido = ativo | estado.isin(["demitido", "desligado", "desligada", "inativo", "inativa", "afastado", "afastada", "ferias"])
+        campo_salario = buscar(*SALARIO)
         salario = numeros(*SALARIO)
+        if campo_salario:
+            from scripts.cenarios import significado
+            importes = [c for c in tabela if significado(c) in SALARIO]
+            if len(importes)>1 or significado(campo_salario) not in {"salario","salario base","salario bruto"}:
+                avisos.append(f"A média usa somente a coluna {campo_salario}, sem mudar o período da remuneração.")
+            if campo_salario+"_moeda" not in tabela and not buscar("Moeda"):
+                avisos.append("Salários sem moeda declarada usam R$ por padrão. Confira a unidade na origem.")
         deptos = rotulos("Departamento")
         cartoes = [("Registros", n), ("Ativos", contar(ativo, conhecido)),
                    ("Departamentos", formatar(deptos[deptos.ne("Sem categoria")].nunique()) if deptos is not None else "—"),

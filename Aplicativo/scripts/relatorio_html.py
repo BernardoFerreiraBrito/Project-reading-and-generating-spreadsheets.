@@ -41,7 +41,7 @@ def _cartoes(itens, abreviar=True) -> str:
     # A lista de definições associa cada nome ao resultado para leitores de tela.
     return "".join(
         f'<div><dt>{_texto(rotulo)}</dt><dd title="{_texto(valor)}" aria-label="{_texto(valor)}">'
-        f'{_texto(periodos.compacto(valor, abreviar))}</dd></div>' 
+        f'{_texto(periodos.cartao(rotulo, valor, abreviar))}</dd></div>' 
         for rotulo, valor in itens
     )
 

@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## 0.7.1 · Leitura, rótulos e salários
+
+- O modelo geral 1.1.0 reconhece períodos e datas com hora. A memória da conta continua compatível.
+- O diagnóstico identifica números contábeis, datas por extenso e medições inteiras com unidades.
+- A cópia do Excel conserva horários e fusos em coluna adicional quando a data é padronizada.
+- Remuneração, salário base, líquido, mensal e anual têm formatação monetária. A conferência reabre o arquivo e verifica a máscara. O salário médio mostra os centavos na tela, no HTML e no PDF.
+- A limpeza preserva marcas com maiúsculas internas e siglas curtas em produtos. Os painéis distinguem m² de m2. A tabela do PDF quebra rótulos compridos em mais de uma linha.
+- A compilação executa testes com gabarito de leitura, limpeza, exportação e relatórios.
+
 ## 0.7.0 · Modelo geral e preferências locais
 
 - O modelo geral 1.0.0 acompanha o aplicativo. F6 e o diagnóstico mostram a versão ativa.

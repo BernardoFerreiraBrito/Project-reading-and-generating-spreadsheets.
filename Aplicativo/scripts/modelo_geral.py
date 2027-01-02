@@ -6,14 +6,14 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-VERSAO = "1.0.0"
-ESQUEMA = 1
+VERSAO = "1.1.0"
+ESQUEMA = 2
 ARQUIVO = "recursos/modelo-geral.json"
 CAMINHO = Path(__file__).resolve().parents[1] / ARQUIVO
 # Hash do recurso aprovado para esta versão. O atualizador verifica o ZIP separadamente.
-RESUMO = "2b43c6c4d994f9e7ab8acee83ad717e8fbcf5bfecff4021715d965bf1a92c8e7"
+RESUMO = "fabf81ac869b3cdeb680d2ff3c296308bea0ca1a160e70c8ef0c00ebc857e84a"
 CLASSES = ("Data", "Número", "Valor", "CPF", "E-mail", "Percentual", "Sim/não",
-           "Horário", "Identificador", "Texto")
+           "Horário", "Identificador", "Texto", "Período", "Data e hora")
 
 
 @dataclass(frozen=True)
@@ -36,7 +36,7 @@ def validar(conteudo):
     for origem,classe,peso,vetor in objeto["perfis"]:
         if (origem not in ("sintetico","publico") or classe not in CLASSES or
                 type(peso) is not int or not 1<=peso<=5000 or len(exemplos)+peso>10000 or
-                len(vetor)!=10 or any(type(x) is not int or not 0<=x<=100 for x in vetor)):
+                len(vetor)!=12 or any(type(x) is not int or not 0<=x<=100 for x in vetor)):
             raise ValueError("Perfil incompatível no modelo geral.")
         exemplos.extend([(tuple(x/100 for x in vetor),classe)]*peso)
         contagem[origem]+=peso

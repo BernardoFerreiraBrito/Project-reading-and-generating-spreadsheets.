@@ -121,8 +121,9 @@ def gerar() -> Path:
     if find_spec("PyInstaller") is None:
         raise ValueError("Instale PyInstaller 6 no interpretador que executa este script.")
     # O mesmo controle vale no computador de desenvolvimento e no GitHub.
-    subprocess.run([sys.executable, "-X", "utf8", str(RAIZ / "scripts" / "verificar_hibrido.py")],
-                   check=True, cwd=RAIZ)
+    for teste in ("verificar_hibrido.py","verificar_treino.py"):
+        subprocess.run([sys.executable, "-X", "utf8", str(RAIZ / "scripts" / teste)],
+                       check=True, cwd=RAIZ)
     arquivos = arquivos_publicos()
     local = RAIZ / "local"
     local.mkdir(exist_ok=True)

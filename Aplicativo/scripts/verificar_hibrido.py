@@ -30,7 +30,7 @@ class Hibrido(unittest.TestCase):
         with patch.object(ml,"carregar",side_effect=AssertionError("O treino não deve ler preferências.")):
             treinar_modelo.conferir()
         modelo=geral.obter()
-        self.assertEqual((modelo.sinteticos,modelo.publicos),(640,217))
+        self.assertEqual((modelo.sinteticos,modelo.publicos),(2800, 452))
         self.assertFalse(self.a.exists())
 
     def test_colunas_independentes(self):

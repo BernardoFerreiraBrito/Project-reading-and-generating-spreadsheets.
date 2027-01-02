@@ -1,6 +1,8 @@
-Task automation project 0.7.0 · BernardoFerreiraBrito · Licença MIT
+Task automation project 0.7.1 · BernardoFerreiraBrito · Licença MIT
 
-Esta edição inclui o modelo geral 1.0.0. Use F6 para conferir a versão.
+Esta edição inclui o modelo geral 1.1.0. Use F6 para conferir a versão.
+Em RH, identifique a moeda dos salários. Sem indicação, o padrão é R$.
+Confira os lançamentos ambíguos na aba Linhas com problema.
 As preferências ensinadas ficam na conta do Windows e não vão para o GitHub.
 
 Em Colunas, clique em Analisar colunas · IA. Confira as sugestões e, se quiser, retire colunas da cópia.
@@ -47,7 +49,7 @@ HISTÓRICO OPCIONAL
 O salvamento vem desativado. Em F8, escolha Manual, clique em Aplicar modo
 e confirme. Use Salvar cópia para guardar um trabalho. Em Automático, as
 tabelas abertas passam a ser salvas. O banco local contém dados originais,
-inclusive colunas desmarcadas. A edição 0.7.0 protege o histórico com sua
+inclusive colunas desmarcadas. A edição 0.7.1 protege o histórico com sua
 conta do Windows. Use a mesma conta neste computador. Em F8, acesse
 Segurança e cópias para criar e conferir seu backup protegido.
 Feche versões antigas antes de migrar. Elas não abrem o banco convertido.

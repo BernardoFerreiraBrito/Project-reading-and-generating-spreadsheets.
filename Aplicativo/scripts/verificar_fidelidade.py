@@ -37,9 +37,9 @@ VENDAS = [
      1, 899, 899, True, False, True, True, True),
     ("V-005", "10/03/2025", "314.159.265-90", "Cadeira", "Maria Almeida", "Santos", "SP",
      1, 1250, 1250, True, True, True, True, True),
-    ("V-006", "sem data", "12.345.678", "Fone De Ouvido", "Pedro Santos", "Recife", "PE",
+    ("V-006", "sem data", "12.345.678", "Fone de Ouvido", "Pedro Santos", "Recife", "PE",
      1, None, None, False, False, False, False, None),
-    ("V-007", "18/03/2025", "271.828.182-05", "Hub Usb", "João Pereira", "Rio De Janeiro", "RJ",
+    ("V-007", "18/03/2025", "271.828.182-05", "Hub USB", "João Pereira", "Rio de Janeiro", "RJ",
      None, 79.90, 79.90, True, True, True, True, True),
 ]
 

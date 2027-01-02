@@ -1,6 +1,6 @@
 # Como publicar e atualizar o Task automation project
 
-## Versão 0.7.0 para Windows x64
+## Versão 0.7.1 para Windows x64
 
 Enquanto o repositório for privado, a automação confere o programa e mantém o ZIP com o SHA-256 como artefato de teste durante sete dias. A publicação estável fica desativada nesse modo. O acesso pelo atualizador exige uma versão pública. O fluxo de publicação pública continua a exigir a verificação da prova de origem.
 
@@ -10,7 +10,7 @@ Use o GitHub para dois públicos. Quem quer estudar abre o projeto na página in
 |---|---|---|
 | Repositorio/ | Raiz do repositório | Envie o conteúdo da pasta, incluindo os arquivos ocultos. |
 | Codigo_para_GitHub.zip | Alternativa para transportar o código | Extraia e envie o conteúdo se não estiver usando a pasta Repositorio. |
-| Release/Task-automation-project-0.7.0-Windows-x64.zip | Anexo da Release v0.7.0 | Envie o ZIP inteiro, sem extrair. |
+| Release/Task-automation-project-0.7.1-Windows-x64.zip | Anexo da Release v0.7.1 | Envie o ZIP inteiro, sem extrair. |
 | Release/SHA256.txt | Segundo anexo da mesma Release | Permite verificar se o ZIP corresponde ao publicado. |
 | Kit_para_publicacao.zip | Arquivo do mantenedor | Guarde para organização. Não suba o kit inteiro. |
 

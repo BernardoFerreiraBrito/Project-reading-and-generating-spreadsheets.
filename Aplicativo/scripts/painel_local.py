@@ -302,7 +302,7 @@ class Painel:
         cards.pack(fill="x", pady=(3, 2))
         n = 2 if self.estreito else 4
         for i, (nome, valor) in enumerate(p["cartoes"]):
-            valor = periodos.compacto(valor, p.get("abreviar",True))
+            valor = periodos.cartao(nome, valor, p.get("abreviar",True))
             cards.columnconfigure(i % n, weight=1, uniform="cartoes")
             cor = t["cores"][i % 4]
             bloco = self.tipo == "Pessoas" and not self.alto and p["paleta"] == "Original"

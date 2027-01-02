@@ -3,6 +3,7 @@ from collections import Counter, defaultdict
 from functools import lru_cache
 import json
 import math
+from heapq import nsmallest
 import os
 from pathlib import Path
 import random
@@ -58,9 +59,20 @@ def reservado(nome):
     })
 
 
-def perfil(valores):
+# Períodos e instantes são observados separadamente para não inventar dias nem perder horas.
+PERIODO = re.compile(
+    r"(?:\d{4}[-/](?:0[1-9]|1[0-2])|(?:0[1-9]|1[0-2])[-/]\d{4}|"
+    r"\d{4}[- ]?[TtQq][1-4]|[1-4][TtQq][ -]?\d{4})")
+INSTANTE = re.compile(PADROES[0].pattern +
+    r"[ T](?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?")
+UNIDADES = {"kg","mm","cm","g","km","kwh","ml","litros","liters","toneladas","unidades","units",
+            "quantidade","quantities","quantity","qtd","qtde","qty","massa","peso","weight","volume"}
+
+
+def perfil(valores, *, completo=False):
     """Vetor com frequências arredondadas. Não inclui nomes, valores, mínimo nem máximo."""
-    contagem = [0] * (len(PADROES)+1)
+    from scripts import motor
+    contagem = [0] * (12 if completo else 10)
     n = 0
     for v in valores:
         if pd.isna(v):
@@ -71,12 +83,20 @@ def perfil(valores):
         n += 1
         if len(t) > 128:
             continue
+        forma = t
+        if completo:
+            contagem[10] += bool(PERIODO.fullmatch(t))
+            contagem[11] += bool(INSTANTE.fullmatch(t))
+            if t.startswith("(") and t.endswith(")") and re.fullmatch(r"[\d., ]+", t[1:-1]):
+                forma = "-" + t[1:-1].strip()
+            elif " " in t and t[-1].isdigit() and re.search(r"[a-zA-ZÀ-ÿ]{3}", t):
+                forma = motor._data_escrita(t)
         for j, padrao in enumerate(PADROES):
-            contagem[j] += bool(padrao.fullmatch(t))
-        if AGRUPADO.fullmatch(t):
+            contagem[j] += bool(padrao.fullmatch(forma))
+        if AGRUPADO.fullmatch(forma):
             contagem[1] += 1
             contagem[2] += 1
-        contagem[-1] += bool(moedas.separar(t)[0] and re.search(r"\d",t))
+        contagem[9] += bool(moedas.separar(t)[0] and re.search(r"\d",t))
     return tuple(round(v/max(1,n), 2) for v in contagem)
 
 
@@ -93,15 +113,18 @@ def treinar():
     return treino
 
 
-def prever(v, memoria=()):
+def prever(v, memoria=(), *, medida=False):
     """Vizinhos próximos. As guardas também se aplicam a exemplos ensinados pela pessoa."""
-    data, numero, decimal, cpf, email, perc, logico, hora, codigo, dinheiro = v
+    v = (tuple(v) + (0.,0.))[:12]
+    data, numero, decimal, cpf, email, perc, logico, hora, codigo, dinheiro, periodo, instante = v
     if codigo > 0 and cpf < .5:
         return "Identificador", "zeros à esquerda ou números longos"
-    if max(v) < .5:
+    if max(max(v), numero+dinheiro) < .5:
         return "Texto", "texto ou formatos mistos"
     # O perfil ensinado com esse formato exato precede os apenas semelhantes.
-    proximos = [(math.dist(v,x), tipo) for x,tipo in memoria if len(x)==len(v)]
+    # A memória da primeira edição tem dez frequências. Evite colisões com novos formatos.
+    proximos = [(math.dist(v[:10],x), tipo) for x,tipo in memoria
+                if len(x)==10 and not (periodo or instante)]
     exatos = [t for d,t in proximos if d == 0]
     personalizados = exatos or [t for d,t in proximos if d <= .09]
     if len(set(personalizados)) > 1:
@@ -111,8 +134,8 @@ def prever(v, memoria=()):
         motivo = "Preferência local · você ensinou"
     else:
         geral = modelo_geral.obter()
-        treino = geral.exemplos if geral else treinar()
-        vizinhos = sorted((math.dist(v,x), t) for x,t in treino)[:7]
+        treino = geral.exemplos if geral else ((x+(0.,0.),t) for x,t in treinar())
+        vizinhos = nsmallest(7, ((math.dist(v,x), t) for x,t in treino))
         tipo, votos = Counter(t for d,t in vizinhos).most_common(1)[0]
         if votos < 5 or vizinhos[0][0] > .54:
             return "Texto", "formato incerto"
@@ -121,11 +144,12 @@ def prever(v, memoria=()):
     if tipo == "Texto":
         return tipo, motivo
     suporte = {"Data":data, "Número":numero, "CPF":cpf, "Valor":dinheiro,
-               "Percentual":perc, "E-mail":email, "Horário":hora, "Sim/não":logico}
-    if tipo == "Valor" and (personalizados or (dinheiro>=.30 and numero+dinheiro>=.90)):
+               "Percentual":perc, "E-mail":email, "Horário":hora, "Sim/não":logico,
+               "Período":periodo, "Data e hora":instante}
+    if tipo == "Valor" and (personalizados or (dinheiro>=.30 and numero+dinheiro>=.78)):
         # Alguns preços trazem a moeda apenas em parte das células.
         suporte["Valor"] = numero+dinheiro
-    if tipo == "Número" and decimal < .35 and not personalizados:
+    if tipo == "Número" and decimal < .35 and not medida and not personalizados:
         return "Texto", "inteiros também podem ser códigos"
     if suporte.get(tipo,0) < (.5 if tipo in {"CPF","Valor"} else .7):
         return "Texto", "formatos variados"
@@ -133,16 +157,21 @@ def prever(v, memoria=()):
 
 
 def obter(serie, nome, memoria=()):
-    if reservado(nome):
+    protegido = reservado(nome)
+    if protegido and significado(nome) not in {"ano","year","timestamp"}:
         return "Texto", "coluna reservada", ()
     if len(serie) > LIMITE:
-        serie = serie.iloc[[(len(serie)-1)*i//(LIMITE-1) for i in range(LIMITE)]]
+        posicoes = [(len(serie)-1)*i//(LIMITE-1) for i in range(LIMITE)]
+        serie = serie.iloc[posicoes] if hasattr(serie,"iloc") else [serie[i] for i in posicoes]
     amostra = [str(v).strip() for v in serie if not pd.isna(v) and str(v).strip()]
     if len(amostra) < 2:
         return "Texto", "poucos exemplos", ()
-    vetor = perfil(amostra)
-    tipo, motivo = prever(vetor, memoria)
-    return tipo, motivo, vetor
+    vetor = perfil(amostra, completo=True)
+    unidade = re.split("[^a-z0-9]+", significado(nome).strip(" ()"))[-1]
+    tipo, motivo = prever(vetor, memoria, medida=unidade in UNIDADES)
+    if protegido and tipo not in {"Data e hora", "Período"}:
+        return "Texto", "coluna reservada", ()
+    return tipo, motivo, (() if any(vetor[10:]) else vetor[:10])
 
 
 def carregar():
@@ -319,7 +348,7 @@ def verificar(dados, limpos, colunas, tipos, alertar, origens, memoria=()):
     unidade = next((c for c in colunas if significado(c)=="moeda"),None)
     for c in colunas:
         tipo = tipos.get(c)
-        if reservado(c) or tipo not in {"Texto","Valor","Número"} or c not in limpos:
+        if (reservado(c) and significado(c) not in {"ano","year","timestamp"}) or tipo not in {"Texto","Valor","Número"} or c not in limpos:
             continue
         serie = limpos[c]
         numeros = None
@@ -348,6 +377,15 @@ def verificar(dados, limpos, colunas, tipos, alertar, origens, memoria=()):
                     alertar(i,c,f"Formato diferente. Confira o campo de {previsto.lower()}.")
                 if previsto=="Percentual":
                     numeros = pd.to_numeric(texto.where(~invalidos).str.rstrip("% ").str.replace(",",".",regex=False), errors="coerce")
+            elif previsto in {"Data e hora","Período"}:
+                formato = PERIODO if previsto=="Período" else INSTANTE
+                invalidos = ~vazio & ~texto.str.fullmatch(formato,na=False)
+                if previsto=="Data e hora":
+                    dias = texto.str.split(r"[ T]", n=1, regex=True).str[0]
+                    datas, duvidas = motor.datas_da_fonte(dias, "Data", c)
+                    invalidos |= ~vazio & (datas.isna() | duvidas)
+                for i in texto.index[invalidos]:
+                    alertar(i,c,f"Formato diferente. Confira o campo de {previsto.lower()}.")
             elif previsto=="Data":
                 datas,duvidas = motor.datas_da_fonte(texto,"Data",c)
                 for i in texto.index[~vazio & (datas.isna() | duvidas)]:

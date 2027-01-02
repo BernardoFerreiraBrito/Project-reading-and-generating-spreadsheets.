@@ -37,6 +37,12 @@ def verificar_excel(caminho, dados, resumo, problemas, tipos):
 
 
 def _comparar(livro, dados, resumo, problemas, tipos):
+    from scripts import cadastros_rh as rh, moedas
+    from scripts.cenarios import significado
+    posicoes = {c:i for i,c in enumerate(dados)}
+    geral = next((i for c,i in posicoes.items() if significado(c)=="moeda"),None)
+    salarios = {i:(posicoes.get(c+"_moeda",geral), moedas.cabecalho(c)[1] or "BRL")
+                for c,i in posicoes.items() if tipos.get(c)=="Valor" and rh.salarial(c)}
     try:
         for nome, quadro, inicio in (("Dados limpos", dados, 1), ("Resumo", resumo, 4),
                                     ("Linhas com problema", problemas, 1)):
@@ -53,6 +59,14 @@ def _comparar(livro, dados, resumo, problemas, tipos):
                     raise ValueError(f"Não consegui conferir a linha {i} da aba {nome}.")
                 for j, (valor, celula) in enumerate(zip(esperada, lida)):
                     tipo = tipos.get(colunas[j]) if nome == "Dados limpos" and i > inicio else None
+                    if tipo=="Valor" and j in salarios and type(celula.value) in (int,float):
+                        indice, sigla = salarios[j]
+                        if indice is not None:
+                            sigla = moedas.codigo(esperada[indice])
+                        mascara = celula.number_format or ""
+                        prefixo = "R$" if sigla=="BRL" else sigla
+                        if "#,##0.00" not in mascara or (sigla in moedas.ACEITAS and f'"{prefixo}"' not in mascara):
+                            raise ValueError(f"Confira a moeda e os centavos na coluna {colunas[j]}, linha {i}.")
                     if celula.data_type in ("f", "e") or not _mesmo_valor(valor, celula.value, tipo):
                         endereco = get_column_letter(j + 1) + str(i)
                         raise ValueError(f"A célula {endereco} da aba {nome} mudou ao gravar o Excel. "

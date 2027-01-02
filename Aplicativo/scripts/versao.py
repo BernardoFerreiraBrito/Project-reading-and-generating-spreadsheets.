@@ -10,7 +10,7 @@ if __package__:
 else:
     import modelo_geral
 
-VERSAO = "0.7.0"
+VERSAO = "0.7.1"
 PRODUTO = "Task automation project"
 SISTEMA = "Windows x64"
 MANIFESTO = "Aplicativo/versao.json"

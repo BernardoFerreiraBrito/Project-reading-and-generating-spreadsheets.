@@ -14,14 +14,20 @@ def inspecionar(dados, nomes, tipos, memoria):
         classe,info = achados.get(nome,("", ""))
         sugestao = padrao if (atual=="Texto" and padrao in ml.TIPOS and padrao!="Texto"
                               and not classe and not identificar(nome)) else ""
+        if not classe and atual=="Data" and padrao=="Período":
+            sugestao = "Texto"
         if sugestao in ("Número","Valor"):
             # A amostra não autoriza a perda de códigos no resto da coluna.
             texto = dados[nome].astype("string").str.strip()
             if texto.str.fullmatch(r"(?:0\d+|\d{16,})",na=False).any():
                 sugestao, motivo = "", "confira zeros à esquerda e identificadores"
         observacao = f"igual a {info}" if classe=="cópia" else info or motivo
-        if not classe and padrao in {"E-mail","Percentual","Sim/não","Horário"}:
+        if not classe and padrao in {"E-mail","Percentual","Sim/não","Horário","Período","Data e hora"}:
             observacao = f"{padrao} · manter em texto"
+            if padrao=="Data e hora" and atual.startswith("Data"):
+                observacao = "A hora e o fuso ficam em uma coluna extra"
+        elif not classe and motivo=="inteiros também podem ser códigos":
+            observacao = "Se forem contagens, escolha Número. Para códigos, mantenha Texto."
         linhas.append((nome,atual,sugestao,observacao,vetor))
     return linhas,achados
 

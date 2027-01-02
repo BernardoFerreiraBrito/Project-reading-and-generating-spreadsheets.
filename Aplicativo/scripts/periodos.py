@@ -5,8 +5,13 @@ from decimal import Decimal, ROUND_HALF_UP
 LEGENDA = "mi = milhões   ·   bi = bilhões   ·   tri = trilhões"
 
 
+def cartao(rotulo,valor,abreviar=True):
+    """Na folha de pagamento, exiba até os centavos mesmo em painéis compactos."""
+    return valor if rotulo=="Salário médio" else compacto(valor,abreviar)
+
+
 def legenda(p):
-    if p.get("abreviar",True) and any(compacto(v) != v for _,v in p["cartoes"]):
+    if p.get("abreviar",True) and any(cartao(k,v) != v for k,v in p["cartoes"]):
         return LEGENDA
     return ""
 

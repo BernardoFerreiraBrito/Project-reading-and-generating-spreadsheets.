@@ -18,9 +18,9 @@ Aplicativo local para conferir Excel, CSV, TSV, TXT, JSON e bancos locais, corri
 
 ### Como o modelo aprende
 
-**A parte comum** vem no ZIP para Windows. O modelo geral 1.0.0 compara os sete vizinhos mais próximos entre 857 perfis de dez classes. São 640 perfis sintéticos e 217 extraídos de três bases públicas de estudo. O arquivo contém frequências de formatos e rótulos. As planilhas de origem ficam de fora. O modelo reconhece, por exemplo, medições escritas como 1.234,56 e 1,234.56 e pode sugerir Valor quando só parte dos preços mostra o símbolo da moeda.
+**A parte comum** vem no ZIP para Windows. O modelo geral 1.1.0 compara os sete vizinhos mais próximos entre 3.252 perfis de doze classes. São 2.800 perfis sintéticos e 452 extraídos de sete bases públicas de estudo. O arquivo contém frequências de formatos e rótulos. As planilhas de origem ficam de fora. O modelo reconhece, por exemplo, medições escritas como 1.234,56 e 1,234.56 e pode sugerir Valor quando só parte dos preços mostra o símbolo da moeda.
 
-**A parte pessoal** só aprende quando você confirma **Ensinar este tipo**. Abra o diagnóstico novamente para conferir a nova sugestão. O motivo distingue uma preferência sua de uma sugestão geral. Pessoas que usam a mesma conta no mesmo computador compartilham essa memória. A edição 0.7.0 lê as preferências salvas pela 0.6.6. As escolhas locais não são enviadas ao projeto nem usadas no treino comum.
+**A parte pessoal** só aprende quando você confirma **Ensinar este tipo**. Abra o diagnóstico novamente para conferir a nova sugestão. O motivo distingue uma preferência sua de uma sugestão geral. Pessoas que usam a mesma conta no mesmo computador compartilham essa memória. A edição 0.7.1 lê as preferências salvas pela 0.6.6. As escolhas locais não são enviadas ao projeto nem usadas no treino comum.
 
 **Como todos recebem as melhorias**. A manutenção revisa exemplos públicos e fictícios, testa uma nova base e a inclui em uma edição do aplicativo. Confira a versão em **F6**. A busca por versões é opcional e usa a internet. Abra a pasta da nova edição depois de atualizar. Se o recurso geral estiver danificado, o aplicativo indica o uso dos exemplos sintéticos de reserva. Reinstale o pacote completo para restaurar a base compartilhada.
 
@@ -95,7 +95,15 @@ Com **Avisar sobre lacunas e inconsistências**, confira subtotais e pedidos em 
 
 O assistente reconhece frases curtas, usa exemplos fictícios e consulta os indicadores disponíveis. A comparação usa os valores exibidos no painel. Confira o período da resposta. A conversa é temporária e não aciona alterações nos dados. A interpretação tem limites de vocabulário e de filtros.
 
-## Versão 0.7.0 para Windows x64
+## Salários, valores e horários
+
+1. Em **Conferir**, confira se a remuneração está como **Valor**. Ative a conversão de valores para gravar células numéricas no Excel. Informe a moeda no título, como Salário (USD), na célula ou em uma coluna Moeda.
+2. Sem indicação de moeda, o programa usa R$ como padrão para salários. A planilha informa esse padrão no resumo. Revise a unidade antes de comparar salários. Não há conversão de câmbio.
+3. O Excel em português do Brasil mostra quatro mil reais como **R$ 4.000,00**. Os separadores seguem a região do computador. Um texto salarial como 4.00000 precisa de confirmação. O valor original fica em **Linhas com problema** e a média desconsidera a pendência.
+4. Se a célula já for numérica, o leitor recebe o número salvo. Não é possível reconstruir dígitos ou separadores que a origem já descartou.
+5. O diagnóstico sugere manter períodos e instantes em texto. Se a coluna de data for padronizada, a cópia conserva os horários na coluna com sufixo _com_hora.
+
+## Versão 0.7.1 para Windows x64
 
 Use **F1** para alto contraste, letras maiores e a opção de lembrar ajustes neste computador. **F2** descreve a etapa, **F3** lê a linha da prévia e **F10** abre o menu de ações. O funcionamento com leitores de tela externos precisa de validação adicional.
 
@@ -189,7 +197,7 @@ O modo escolhido vale para as próximas execuções na mesma conta do Windows. A
 
 ### Proteção do histórico e recuperação
 
-O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.7.0 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
+O banco fica em %LOCALAPPDATA%\Task automation project\banco\task_automation.db. Use **F8 → Local do banco** para conferir o caminho. O salvamento inicial vem desativado. A edição 0.7.1 cria o histórico protegido com a conta do Windows. Use o aplicativo para consultar o banco.
 
 **Ao atualizar da versão 0.3.0 ou anterior**, feche as edições antigas e abra a versão nova. Se o banco já estava protegido, o F8 exibe o estado. Se aparecer **Proteger histórico**, o programa pausa novas gravações até você confirmar. A migração verifica o banco, cria uma cópia criptografada Antes_da_migracao com extensão .tapbak, abre e compara a cópia com o original e substitui o banco. O modo anterior é preservado. As versões antigas não abrem o histórico convertido.
 

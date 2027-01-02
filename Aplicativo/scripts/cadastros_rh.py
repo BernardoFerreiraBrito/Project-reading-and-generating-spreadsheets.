@@ -6,7 +6,17 @@ da seleção. O valor que precisa de revisão vai para a aba de ocorrências.
 from datetime import date
 import re
 
-from scripts.cenarios import chave
+from scripts.cenarios import chave, significado
+
+# O prazo faz parte do nome. Não misture remuneração mensal e anual.
+SALARIOS = ("salario", "salario base", "remuneracao", "salario bruto", "salario mensal",
+            "salario liquido", "remuneracao mensal", "salario anual", "renda mensal", "salario atual")
+VALORES = set(SALARIOS) | {"bonus", "bonificacao", "gratificacao", "comissao", "vale transporte",
+                          "vale alimentacao", "vale refeicao", "auxilio alimentacao", "decimo terceiro",
+                          "total de proventos", "total de descontos", "liquido a receber", "vencimento base"}
+def salarial(nome):
+    return significado(nome) in SALARIOS
+
 
 SIGLAS = {"ti": "Tecnologia da Informação", "rh": "Recursos Humanos"}
 ESTADOS = dict(zip(
@@ -28,7 +38,7 @@ def aplicavel(colunas):
 def _titulo(texto):
     palavras = texto.split()
     return " ".join(p.lower() if i and p.lower() in {"de", "da", "do", "das", "dos", "e"}
-                    else p.upper() if p.lower() in {"ti", "rh", "clt", "pj"} else p.title()
+                    else p.upper() if p.lower() in {"ti", "rh", "clt", "pj"} else p if not (p.isupper() or p.islower()) else p.title()
                     for i, p in enumerate(palavras))
 
 

@@ -56,6 +56,20 @@ def salvar(destino, p):
         c.setFont(fonte, tam)
         (c.drawRightString if direita else c.drawString)(x, base, texto)
 
+    def quebrar(rotulo, largura_max, fonte=normal, tamanho=10):
+        # Meça o texto real. Um nome comprido pode ocupar mais de uma linha.
+        resto = seguro(rotulo)
+        linhas = []
+        while resto:
+            n = min(128, len(resto))
+            while n>1 and c.stringWidth(resto[:n], fonte, tamanho)>largura_max:
+                n -= 1
+            if n<len(resto) and resto[n]!=" ":
+                n = max(0,resto.rfind(" ",0,n)) or n
+            linhas.append(resto[:n])
+            resto = resto[n:].lstrip()
+        return linhas or [""]
+
     def pagina():
         nonlocal y
         if y:
@@ -118,7 +132,7 @@ def salvar(destino, p):
         caixa(x, y-60, 255, 60, tinta)
         caixa(x+11, y-49, 3, 38, cor[i % len(cor)], 1)
         escrever(x+23, y-20, nome, 10, forte, "#DFECF9", 219)
-        escrever(x+23, y-45, periodos.compacto(v,p.get("abreviar", True)), 18, forte, "#FFFFFF", 219)
+        escrever(x+23, y-45, periodos.cartao(nome,v,p.get("abreviar", True)), 18, forte, "#FFFFFF", 219)
         if i % 2 or i == len(p["cartoes"])-1:
             y -= 68
     if periodos.legenda(p):
@@ -137,12 +151,15 @@ def salvar(destino, p):
         maior = max((abs(v) for _, v in itens if v is not None), default=0) or 1
         negativos = any(v is not None and v < 0 for _, v in itens)
         for k, (nome, valor) in enumerate(itens):
-            if y < 72:
+            linhas = quebrar(nome,185)
+            altura_linha = 24 + (len(linhas)-1)*13
+            if y < 48 + altura_linha:
                 pagina()
                 titulo(serie["titulo"] + "   ·   continuação")
             if not k % 2:
-                caixa(36, y-20, 522, 23, papel, 2)
-            escrever(44, y-13, nome, 10, normal, tinta, 185)
+                caixa(36, y-altura_linha+4, 522, altura_linha-1, papel, 2)
+            for j, linha in enumerate(linhas):
+                escrever(44, y-13-13*j, linha, 10, normal, tinta, 185)
             numero = formatar_medida(valor) if p.get("sgs") else formatar(valor, serie.get("moeda", False))
             if serie.get("percentual") and valor is not None:
                 numero += "%"
@@ -157,7 +174,7 @@ def salvar(destino, p):
                     caixa(origem - tamanho if valor < 0 else origem, y-13, tamanho, 8,
                           "#84520C" if valor < 0 else "#205C98", 1)
             escrever(550, y-13, numero, 10, forte, tinta, 308 if pares else 140, True)
-            y -= 24
+            y -= altura_linha
         y -= 23
     if p.get("detalhe"):
         detalhe = p["detalhe"]
@@ -168,8 +185,13 @@ def salvar(destino, p):
                 titulo("Comparação de preços")
                 escrever(38, y-12, "    ·    ".join(detalhe["colunas"]), 9, forte)
                 y -= 21
-            escrever(38, y-12, "    ·    ".join(map(str, fila)), 9)
-            y -= 20
+            for linha in quebrar("    ·    ".join(map(str, fila)),510,tamanho=9):
+                if y<65:
+                    pagina()
+                    titulo("Comparação de preços   ·   continuação")
+                escrever(38, y-12, linha, 9)
+                y -= 14
+            y -= 6
     if p["avisos"]:
         titulo("Como interpretar os dados")
         from textwrap import wrap

@@ -100,18 +100,51 @@ Para testar a versão atual no VS Code, execute os arquivos **verificar_fase5.py
 
 ## Como evoluir o modelo geral
 
-A edição 1.0.0 usa sete vizinhos. Os dez componentes do perfil registram a proporção de datas, números, decimais, CPFs com máscara, e-mails, percentuais, respostas binárias, horários, códigos e valores monetários. A sugestão passa por verificações adicionais de formato. As escolhas locais podem orientar sugestões futuras e permanecem separadas do treino comum.
+A edição 1.1.0 usa sete vizinhos. Os doze componentes do perfil registram a proporção de datas, números, decimais, CPFs com máscara, e-mails, percentuais, respostas binárias, horários, códigos, valores monetários, períodos e datas com hora. A sugestão passa por verificações adicionais de formato. As escolhas locais podem orientar sugestões futuras e permanecem separadas do treino comum.
 
 | Base de estudo | Colunas permitidas | Perfis |
 |---|---|---|
 | [Cafeteria](https://github.com/shaadyalii/Dirty-Cafe-Sales-Dataset) | Data, preço, total e meio de pagamento | 200 |
 | [Pedidos brasileiros](https://github.com/ZiniDiegoR/Automacao-Limpeza-Dados-Python) | Data, preço unitário e categoria | 12 |
 | [Produtos de supermercado](https://github.com/mlip-cmu/data-quality/tree/main/inventory-data) | Peso, dimensões e categoria | 5 |
+| [Gás natural](https://github.com/datasets/natural-gas/blob/main/data/monthly.csv) | Mês e preço | 4 |
+| [Clima de Seattle](https://github.com/vega/vega-datasets/blob/main/data/seattle-weather.csv) | Data, precipitação, temperaturas, vento e condição | 48 |
+| [Cotações de ações](https://github.com/vega/vega-datasets/blob/main/data/stocks.csv) | Símbolo, data e preço | 9 |
+| [Câmbio](https://github.com/datasets/exchange-rates/blob/main/data/monthly.csv) | Data e taxa | 174 |
 
 Os perfis públicos representam blocos de 30 a 200 linhas. As frequências são arredondadas e agrupadas com seus pesos. Nenhuma linha bruta segue no pacote. Os dados dos usuários não participam. A contagem de perfis não é uma medida de acurácia.
 
 1. No VS Code, execute scripts/treinar_modelo.py sem argumentos. Ele reproduz a parte sintética, usa os perfis públicos agregados e confere o recurso da edição.
-2. Para refazer a extração com as fontes revisadas, use os argumentos --fontes dirty_cafe_sales.csv br.csv products.csv --destino candidato.json com os caminhos locais corretos. O script compara cada SHA-256 com FONTES e exige um destino novo. Não aceita arquivos arbitrários.
+2. Para refazer a extração com as fontes revisadas, use os argumentos --fontes dirty_cafe_sales.csv br.csv products.csv gas.csv seattle.csv vendas.csv cambio.csv --destino candidato.json com os caminhos locais corretos. O script compara cada SHA-256 com FONTES e exige um destino novo. Não aceita arquivos arbitrários.
 3. Ao incluir uma nova fonte, revise primeiro a permissão de uso, as colunas e os rótulos. Atualize FONTES, a versão do modelo e os testes. Compare os resultados em exemplos independentes antes de promover o candidato. Mantenha a ordem e o significado dos componentes ou versione também a memória local.
 4. Depois de revisar o JSON, atualize recursos/modelo-geral.json e RESUMO em scripts/modelo_geral.py. Execute scripts/verificar_hibrido.py e os testes de leitura. Atualize scripts/versao.py para distribuir a nova edição.
 5. Os testes de compilação usam pastas temporárias. O teste de duas instalações usa a mesma conta do Windows com dois caminhos isolados. Para verificar o comportamento entre contas reais, use perfis distintos do Windows.
+
+## Como testamos a versão 0.7.1
+
+O treino comum usa 2.800 perfis sintéticos e 452 públicos. Cada perfil representa uma coluna ou parte dela. A avaliação usa arquivos diferentes do treino. Datas por extenso, números negativos entre parênteses e moedas parciais estão entre os testes. A comparação mede o conjunto de regras e modelo. Duas classes foram acrescentadas desde a edição anterior.
+
+| Verificação | 0.7.0 | 0.7.1 |
+| --- | --- | --- |
+| Formatos de colunas fictícias | 276 de 360 | 359 de 360 |
+| Formatos nas oito bases reservadas | 27 de 35 | 32 de 35 |
+| Divergências na leitura e conversão de 22.279 células | 0 | 0 |
+
+Uma coluna fictícia com moeda parcial ficou como texto. Nas públicas, passageiros, tamanho do grupo e cilindros ficaram como texto porque inteiros sozinhos também podem ser códigos. Em **Conferir**, selecione **Número** quando forem contagens. Os testes medem formatos, não o significado comercial de cada coluna.
+
+Foram 6.262 linhas públicas. O teste conferiu ordem, quantidade e conteúdo, sem remover linhas nem padronizar nomes. Duas observações atípicas foram sinalizadas para revisão. O Excel reaberto manteve as 11.260 posições das colunas de texto, período e resposta binária, inclusive vazios. Na verificação adicional com cinco sementes diferentes, houve 1.797 acertos em 1.800 colunas fictícias. As três dúvidas eram valores monetários.
+
+### Como repetir
+
+- Execute scripts/verificar_treino.py no VS Code. Os testes criam arquivos em uma pasta temporária. O mesmo exemplo passa por Excel, CSV, JSON e SQLite. Há seis erros planejados em cada cópia e outro teste com erros fora da amostra de 512 registros. Os testes de salários reabrem o Excel, conferem a moeda, os valores e o cartão no HTML.
+- Execute scripts/avaliar_formatos.py sem argumentos para o teste sintético. A função medir aceita uma semente. As adicionais foram 4802, 9902, 10379, 28814 e 51009.
+- Para o teste público, forneça como argumento uma pasta com os CSV abaixo. O programa compara os arquivos com as assinaturas SHA-256 registradas no avaliador. Se o fornecedor atualizar o arquivo, confira a revisão antes de repetir. Os nomes são atalhos locais de teste.
+
+- tempo.csv · [Temperatura global](https://github.com/datasets/global-temp/blob/main/data/monthly.csv)
+- petroleo.csv · [Petróleo Brent](https://github.com/datasets/oil-prices/blob/main/data/brent-monthly.csv)
+- voos.csv · [Passageiros](https://github.com/mwaskom/seaborn-data/blob/master/flights.csv)
+- restaurante.csv · [Restaurante](https://github.com/mwaskom/seaborn-data/blob/master/tips.csv)
+- pinguins.csv · [Medições de pinguins](https://github.com/mwaskom/seaborn-data/blob/master/penguins.csv)
+- programas.csv · [Dow Jones](https://github.com/mwaskom/seaborn-data/blob/master/dowjones.csv)
+- carros.csv · [Automóveis](https://github.com/mwaskom/seaborn-data/blob/master/mpg.csv)
+- varejo.csv · [S&P 500](https://github.com/vega/vega-datasets/blob/main/data/sp500.csv)

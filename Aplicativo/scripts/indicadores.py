@@ -41,7 +41,8 @@ def _rotulo(valor):
             or re.search(r"@|\*{2}|[\r\n]|https?://|\b(cpf|e-?mail|telefone)\b", texto, re.I)
             or any(unicodedata.category(c).startswith("C") for c in texto)):
         return "Rótulo oculto"
-    texto = " ".join(texto.split())
+    # Confira caracteres equivalentes acima, mas não junte rótulos como m² e m2.
+    texto = " ".join(unicodedata.normalize("NFC", str(valor)).split())
     # "Todas" tem uma função especial no seletor.
     return texto + " (categoria)" if texto in {"Todas", "Sem categoria", "Rótulo oculto"} else texto
 
